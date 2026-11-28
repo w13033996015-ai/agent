@@ -1,0 +1,643 @@
+"use client";
+
+import { AIPanel } from "@/components/editor/ai-panel";
+import { SummaryModal } from "@/components/editor/summary-modal";
+import { VersionsModal } from "@/components/editor/versions-modal";
+import { Spinner } from "@/components/ui";
+import {
+  Chapter,
+  ChapterMeta,
+  ChapterStatus,
+  Project,
+  Volume,
+} from "@/lib/types";
+import { cn, countWords, formatWords } from "@/lib/utils";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  History,
+  PanelLeft,
+  Plus,
+  ScrollText,
+  Sparkles,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+type SaveState = "saved" | "dirty" | "saving" | "error";
+
+export function ChapterEditor({
+  project,
+  chapter,
+  chapters,
+  volumes,
+  hasKey,
+  model,
+  entryCount,
+  characterCount,
+  recapCount,
+}: {
+  project: Project;
+  chapter: Chapter;
+  chapters: ChapterMeta[];
+  volumes: Volume[];
+  hasKey: boolean;
+  model: string;
+  entryCount: number;
+  characterCount: number;
+  recapCount: number;
+}) {
+  const [title, setTitle] = useState(chapter.title);
+  const [content, setContent] = useState(chapter.content);
+  const [recap, setRecap] = useState(chapter.recap);
+  const [status, setStatus] = useState<ChapterStatus>(chapter.status);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [savedAt, setSavedAt] = useState(chapter.updated_at);
+  const [drawer, setDrawer] = useState<"chapters" | "ai" | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const latestRef = useRef({ title, content, recap, status });
+  latestRef.current = { title, content, recap, status };
+
+  const savedSnapRef = useRef(
+    JSON.stringify({
+      title: chapter.title,
+      content: chapter.content,
+      recap: chapter.recap,
+      status: chapter.status,
+    })
+  );
+  const dirtyRef = useRef(false);
+  const seqRef = useRef(0);
+
+  const persist = useCallback(
+    async (
+      payload: {
+        title: string;
+        content: string;
+        recap: string;
+        status: ChapterStatus;
+      },
+      keepalive = false
+    ) => {
+      const seq = ++seqRef.current;
+      if (!keepalive) setSaveState("saving");
+      try {
+        const res = await fetch(`/api/chapters/${chapter.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          keepalive,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "保存失败");
+        if (seq !== seqRef.current) return true;
+        savedSnapRef.current = JSON.stringify(payload);
+        const latestSnap = JSON.stringify(latestRef.current);
+        if (latestSnap === savedSnapRef.current) {
+          dirtyRef.current = false;
+          setSaveState("saved");
+          setSavedAt(new Date().toISOString());
+        } else {
+          dirtyRef.current = true;
+          setSaveState("dirty");
+        }
+        return true;
+      } catch {
+        if (seq === seqRef.current && !keepalive) {
+          dirtyRef.current = true;
+          setSaveState("error");
+        }
+        return false;
+      }
+    },
+    [chapter.id]
+  );
+
+  // 自动保存
+  useEffect(() => {
+    const snap = JSON.stringify({ title, content, recap, status });
+    if (snap === savedSnapRef.current) return;
+    dirtyRef.current = true;
+    setSaveState("dirty");
+    const timer = setTimeout(() => {
+      void persist(latestRef.current);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [title, content, recap, status, persist]);
+
+  // 键盘保存 / 离开提示 / 卸载前兜底保存
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void persist(latestRef.current);
+      }
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (dirtyRef.current) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [persist]);
+
+  useEffect(() => {
+    return () => {
+      if (dirtyRef.current) {
+        fetch(`/api/chapters/${chapter.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(latestRef.current),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    };
+  }, [chapter.id]);
+
+  // 编辑器高度随内容增长
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [content, title]);
+
+  useEffect(() => {
+    const el = document.getElementById(`chapter-link-${chapter.id}`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [chapter.id]);
+
+  const wordCount = countWords(content);
+  const index =
+    chapters.findIndex((item) => item.id === chapter.id) >= 0
+      ? chapters.findIndex((item) => item.id === chapter.id) + 1
+      : 1;
+  const volumeName =
+    volumes.find((volume) => volume.id === chapter.volume_id)?.title || "未分卷";
+
+  const groups = volumes.map((volume) => ({
+    volume,
+    items: chapters.filter((item) => item.volume_id === volume.id),
+  }));
+  const unassigned = chapters.filter(
+    (item) => !volumes.some((volume) => volume.id === item.volume_id)
+  );
+
+  function applyAIText(text: string, mode: "append" | "replace") {
+    setContent((prev) => {
+      if (mode === "replace") return text;
+      if (!prev.trim()) return text;
+      return `${prev.replace(/\s+$/, "")}\n\n${text}`;
+    });
+    if (status === "outline") setStatus("drafting");
+    if (drawer) setDrawer(null);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = mainRef.current;
+        if (!el) return;
+        el.scrollTo({
+          top: mode === "replace" ? 0 : el.scrollHeight,
+          behavior: "smooth",
+        });
+      });
+    });
+  }
+
+  function restoreVersion(restored: string) {
+    setContent(restored);
+    if (status === "outline") setStatus("drafting");
+    requestAnimationFrame(() => {
+      mainRef.current?.scrollTo({ top: 0 });
+    });
+  }
+
+  function saveBeforeNavigate() {
+    if (dirtyRef.current) {
+      void persist(latestRef.current, true);
+    }
+  }
+
+  return (
+    <div className="flex h-[calc(100dvh-4rem)] flex-col overflow-hidden">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-paper/92 px-2.5 backdrop-blur sm:px-4">
+        <Link
+          href={`/project/${project.id}?tab=chapters`}
+          onClick={saveBeforeNavigate}
+          aria-label="返回作品"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <span className="hidden h-5 w-px bg-line sm:block" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[9px] tracking-wide text-ink-mute">
+            {project.title} · {volumeName}
+          </p>
+          <p className="truncate text-xs font-medium text-ink">
+            {title || "未命名章节"}
+          </p>
+        </div>
+
+        <SaveIndicator
+          state={saveState}
+          savedAt={savedAt}
+          onRetry={() => void persist(latestRef.current)}
+        />
+
+        <div className="mx-1 hidden h-5 w-px bg-line sm:block" />
+
+        <button
+          onClick={() => setSummaryOpen(true)}
+          title="前情记忆（供后续章节使用）"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+        >
+          <ScrollText className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">记忆</span>
+          {recap ? (
+            <span className="h-1 w-1 rounded-full bg-jade" />
+          ) : null}
+        </button>
+        <button
+          onClick={() => {
+            if (dirtyRef.current) void persist(latestRef.current);
+            setVersionsOpen(true);
+          }}
+          title="历史版本"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+        >
+          <History className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">历史</span>
+        </button>
+        <button
+          onClick={() => setDrawer("chapters")}
+          title="章节目录"
+          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink lg:hidden"
+        >
+          <PanelLeft className="h-4 w-4" />
+        </button>
+        <button
+          onClick={() => setDrawer("ai")}
+          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-cinnabar-wash px-2.5 text-[10px] font-medium text-cinnabar-dark transition hover:bg-[#f0ddd5] xl:hidden"
+        >
+          <Sparkles className="h-3 w-3" />
+          AI
+        </button>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <aside
+          className={cn(
+            "flex-col border-line bg-[#faf6ec]",
+            drawer === "chapters"
+              ? "fixed top-16 bottom-0 left-0 z-50 flex w-72 border-r shadow-[20px_0_60px_-30px_rgba(36,31,25,0.6)]"
+              : "hidden lg:flex lg:w-60 lg:shrink-0 lg:border-r",
+            "lg:static lg:top-auto lg:bottom-auto lg:z-auto lg:w-60 lg:shrink-0 lg:border-r lg:shadow-none"
+          )}
+        >
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-line-soft px-3">
+            <Link
+              href={`/project/${project.id}?tab=outline`}
+              onClick={saveBeforeNavigate}
+              className="text-[10px] font-medium tracking-wide text-ink-soft transition hover:text-cinnabar"
+            >
+              章节目录
+            </Link>
+            <div className="flex items-center gap-1">
+              <span className="text-[9px] text-ink-mute">
+                {chapters.length} 章
+              </span>
+              <button
+                onClick={() => setDrawer(null)}
+                aria-label="关闭目录"
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-ink-mute hover:bg-paper-deep hover:text-ink lg:hidden"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
+            {groups.map(({ volume, items }) => (
+              <div key={volume.id} className="mb-3">
+                <p className="mb-1 px-2 text-[9px] font-medium tracking-wide text-ink-mute">
+                  {volume.title}
+                </p>
+                <ul className="space-y-0.5">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <ChapterSidebarLink
+                        item={item}
+                        projectId={project.id}
+                        active={item.id === chapter.id}
+                        index={chapters.findIndex((c) => c.id === item.id) + 1}
+                        onNavigate={saveBeforeNavigate}
+                      />
+                    </li>
+                  ))}
+                  {!items.length ? (
+                    <li className="px-2 py-1 text-[9px] text-ink-mute/70">
+                      暂无章节
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
+            ))}
+            {unassigned.length ? (
+              <div className="mb-3">
+                <p className="mb-1 px-2 text-[9px] font-medium tracking-wide text-ink-mute">
+                  未分卷
+                </p>
+                <ul className="space-y-0.5">
+                  {unassigned.map((item) => (
+                    <li key={item.id}>
+                      <ChapterSidebarLink
+                        item={item}
+                        projectId={project.id}
+                        active={item.id === chapter.id}
+                        index={chapters.findIndex((c) => c.id === item.id) + 1}
+                        onNavigate={saveBeforeNavigate}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <Link
+              href={`/project/${project.id}?tab=outline`}
+              onClick={saveBeforeNavigate}
+              className="mt-2 flex items-center justify-center gap-1 rounded-lg border border-dashed border-line px-2 py-2 text-[9px] text-ink-mute transition hover:border-cinnabar/30 hover:text-cinnabar"
+            >
+              <Plus className="h-3 w-3" />
+              添加新章节
+            </Link>
+          </div>
+        </aside>
+
+        <main
+          ref={mainRef}
+          className="min-w-0 flex-1 overflow-y-auto bg-[#fbf7ed]"
+        >
+          <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+            <div className="mb-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-mute">
+              <span>{volumeName}</span>
+              <span className="text-line">/</span>
+              <span>第 {index} 章</span>
+              <span className="ml-auto hidden items-center gap-1 sm:flex">
+                <Download className="h-3 w-3" />
+                <button
+                  onClick={async () => {
+                    if (dirtyRef.current) {
+                      await persist(latestRef.current);
+                    }
+                    window.location.href = `/api/export?projectId=${project.id}&chapterId=${chapter.id}&format=txt`;
+                  }}
+                  className="cursor-pointer transition hover:text-cinnabar"
+                >
+                  导出本章
+                </button>
+              </span>
+            </div>
+
+            <div className="relative">
+              <div className="pointer-events-none absolute top-1 -left-5 hidden h-[calc(100%-8px)] w-px bg-gradient-to-b from-transparent via-cinnabar/20 to-transparent sm:block" />
+
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="未命名章节"
+                className="serif w-full bg-transparent text-[1.7rem] leading-snug font-semibold tracking-wide text-ink outline-none placeholder:text-ink-mute/40 sm:text-3xl"
+              />
+
+              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft pb-4 text-[10px] text-ink-mute">
+                <select
+                  value={status}
+                  onChange={(e) =>
+                    setStatus(e.target.value as ChapterStatus)
+                  }
+                  className="h-7 cursor-pointer rounded-md border border-line bg-card px-2 text-[10px] text-ink-soft outline-none focus:border-cinnabar/40"
+                >
+                  <option value="outline">大纲</option>
+                  <option value="drafting">草稿</option>
+                  <option value="done">完稿</option>
+                </select>
+                <span>{formatWords(wordCount)} 字</span>
+                <span className="text-line">·</span>
+                <span>{volumeName}</span>
+                {chapter.summary ? (
+                  <span
+                    className="hidden max-w-[300px] truncate sm:inline"
+                    title={chapter.summary}
+                  >
+                    · 本章大纲：{chapter.summary}
+                  </span>
+                ) : (
+                  <span className="hidden text-ink-mute/70 sm:inline">
+                    · 暂无本章大纲
+                  </span>
+                )}
+                {recap ? (
+                  <span className="hidden items-center gap-1 text-jade lg:inline-flex">
+                    · 前情记忆已沉淀
+                  </span>
+                ) : content.trim() ? (
+                  <button
+                    onClick={() => setSummaryOpen(true)}
+                    className="hidden text-[10px] text-gold transition hover:underline lg:inline"
+                  >
+                    · 生成本章前情记忆
+                  </button>
+                ) : null}
+                <span className="ml-auto hidden text-[9px] text-ink-mute/70 sm:inline">
+                  Ctrl / ⌘ + S 保存
+                </span>
+              </div>
+            </div>
+
+            <textarea
+              ref={textareaRef}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="从这里开始写下第一句……&#10;&#10;不知道怎么写？可以先写下人物此刻最想做的一件事。"
+              spellCheck={false}
+              className="editor-textarea mt-8 min-h-[48vh] pb-20"
+            />
+
+            <div className="mt-6 flex items-center justify-between border-t border-line-soft pt-4 text-[9px] text-ink-mute">
+              <span className="serif tracking-wide">
+                慢慢写，故事会自己找到路。
+              </span>
+              <span>
+                {formatWords(wordCount)} 字 · 自动保存已开启
+              </span>
+            </div>
+          </div>
+        </main>
+
+        <aside
+          className={cn(
+            "flex-col border-line bg-[#fbf8f0]",
+            drawer === "ai"
+              ? "fixed top-16 right-0 bottom-0 z-50 flex w-[min(92vw,380px)] border-l shadow-[-20px_0_60px_-30px_rgba(36,31,25,0.6)]"
+              : "hidden xl:flex xl:w-[360px] xl:shrink-0 xl:border-l",
+            "xl:static xl:top-auto xl:right-auto xl:bottom-auto xl:z-auto xl:w-[360px] xl:shrink-0 xl:border-l xl:shadow-none"
+          )}
+        >
+          <AIPanel
+            projectId={project.id}
+            chapterId={chapter.id}
+            content={content}
+            hasKey={hasKey}
+            model={model}
+            entryCount={entryCount}
+            characterCount={characterCount}
+            recapCount={recapCount}
+            onApply={applyAIText}
+            onClose={() => setDrawer(null)}
+          />
+        </aside>
+      </div>
+
+      {drawer ? (
+        <div
+          className={cn(
+            "fixed inset-0 top-16 z-40 bg-ink/35 backdrop-blur-[1px]",
+            drawer === "chapters" ? "lg:hidden" : "xl:hidden"
+          )}
+          onClick={() => setDrawer(null)}
+          aria-hidden="true"
+        />
+      ) : null}
+
+      <SummaryModal
+        open={summaryOpen}
+        onClose={() => setSummaryOpen(false)}
+        projectId={project.id}
+        chapterId={chapter.id}
+        content={content}
+        initialRecap={recap}
+        hasKey={hasKey}
+        onSave={setRecap}
+      />
+
+      <VersionsModal
+        open={versionsOpen}
+        onClose={() => setVersionsOpen(false)}
+        chapterId={chapter.id}
+        onRestore={restoreVersion}
+      />
+    </div>
+  );
+}
+
+function ChapterSidebarLink({
+  item,
+  projectId,
+  active,
+  index,
+  onNavigate,
+}: {
+  item: ChapterMeta;
+  projectId: string;
+  active: boolean;
+  index: number;
+  onNavigate: () => void;
+}) {
+  return (
+    <Link
+      id={`chapter-link-${item.id}`}
+      href={`/project/${projectId}/chapter/${item.id}`}
+      onClick={onNavigate}
+      className={cn(
+        "group flex items-center gap-2 rounded-lg px-2 py-1.5 transition",
+        active
+          ? "bg-cinnabar-wash/80 text-cinnabar-dark"
+          : "text-ink-soft hover:bg-paper-deep/60 hover:text-ink"
+      )}
+    >
+      <span
+        className={cn(
+          "h-1.5 w-1.5 shrink-0 rounded-full",
+          item.status === "done"
+            ? "bg-jade"
+            : item.status === "drafting"
+              ? "bg-gold"
+              : "bg-ink-mute/30"
+        )}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[10px] leading-4">
+          {item.title}
+        </span>
+        <span className="block text-[8px] text-ink-mute">
+          {String(index).padStart(2, "0")} · {formatWords(item.word_count)} 字
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+function SaveIndicator({
+  state,
+  savedAt,
+  onRetry,
+}: {
+  state: SaveState;
+  savedAt: string;
+  onRetry: () => void;
+}) {
+  if (state === "saving") {
+    return (
+      <span className="inline-flex items-center gap-1 text-[9px] text-ink-mute">
+        <Spinner className="h-3 w-3" />
+        <span className="hidden sm:inline">保存中</span>
+      </span>
+    );
+  }
+  if (state === "dirty") {
+    return (
+      <span className="inline-flex items-center gap-1 text-[9px] text-ink-mute">
+        <span className="h-1.5 w-1.5 rounded-full bg-gold" />
+        <span className="hidden sm:inline">未保存</span>
+      </span>
+    );
+  }
+  if (state === "error") {
+    return (
+      <button
+        onClick={onRetry}
+        className="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-[9px] text-cinnabar hover:bg-cinnabar-wash"
+      >
+        <AlertCircle className="h-3 w-3" />
+        保存失败，重试
+      </button>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-[9px] text-ink-mute"
+      title={`上次保存 ${new Date(savedAt).toLocaleString("zh-CN")}`}
+    >
+      <CheckCircle2 className="h-3 w-3 text-jade/70" />
+      <span className="hidden sm:inline">已保存</span>
+    </span>
+  );
+}

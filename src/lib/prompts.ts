@@ -1,0 +1,389 @@
+import { ChatMessage } from "./ai";
+import {
+  getChapter,
+  getProject,
+  listChapters,
+  listCharacters,
+  listEntries,
+  listVolumes,
+} from "./db";
+import { Project } from "./types";
+
+function clip(text: string, max: number): string {
+  const t = (text || "").trim();
+  if (t.length <= max) return t;
+  return `${t.slice(0, max)}…`;
+}
+
+export function projectSystemPrompt(
+  project: Project,
+  role: "writer" | "planner" | "discuss"
+): string {
+  const base = `你是一位资深中文小说作家、故事编辑与策划，正在与作者共同创作长篇小说《${project.title}》。${
+    project.genre ? `作品类型：${project.genre}。` : ""
+  }${
+    project.style
+      ? `作者偏好的文风：${project.style}。`
+      : "文风要求：语言凝练准确，画面感强，节奏张弛有度，避免网络套话与空洞抒情。"
+  }
+
+【创作准则】
+1. 严格遵循下方提供的世界观、人物与情节设定，不擅自改动事实、人物关系或时间线。
+2. 用具体的场景、动作、感官细节和潜台词推进叙事；避免概述式流水账、堆砌形容词与陈词滥调。
+3. 人物对话必须符合其身份、经历、年龄与说话习惯，不同角色应有可辨识的语气。
+4. 保持叙述人称、视角与时空衔接统一；注意承接前文的情绪与悬念。
+5. 不写作者说明、创作分析或免责声明。`;
+
+  if (role === "planner") {
+    return `${base}
+
+你现在的身份是小说策划编辑，擅长搭建世界观、塑造人物与设计分卷分章结构。
+当任务要求 JSON 时，只输出合法 JSON，不要输出 Markdown 代码块、解释或多余文字；所有字段内容使用中文。`;
+  }
+
+  if (role === "discuss") {
+    return `${base}
+
+现在处于「创作讨论」模式：你可以分析剧情、诊断问题、提出修改建议、回答作者关于设定与人物的问题。
+除非作者明确要求你写正文，否则不要直接续写小说。回答用中文，直接、具体、有条理，不必客套寒暄。`;
+  }
+
+  return `${base}
+
+【输出要求】
+默认只输出小说正文。不要输出章节标题、序号、说明、注释、分析或 Markdown 标记。`;
+}
+
+export function buildBookContext(
+  projectId: string,
+  chapterId?: string
+): string {
+  const project = getProject(projectId);
+  if (!project) return "";
+
+  const parts: string[] = [];
+  parts.push(
+    `【作品档案】\n书名：${project.title}\n类型：${project.genre || "未定"}\n文风：${
+      project.style || "未定"
+    }\n简介：${clip(project.synopsis, 800) || "暂无"}`
+  );
+
+  const entries = listEntries(projectId);
+  if (entries.length) {
+    let budget = 7000;
+    const lines: string[] = [];
+    for (const entry of entries) {
+      if (budget <= 0) break;
+      const content = clip(entry.content, 600);
+      const line = `- 【${entry.category}】${entry.name}：${content}`;
+      budget -= line.length;
+      lines.push(line);
+    }
+    parts.push(`【世界观设定】\n${lines.join("\n")}`);
+  }
+
+  const characters = listCharacters(projectId);
+  if (characters.length) {
+    let budget = 5500;
+    const lines: string[] = [];
+    for (const c of characters) {
+      if (budget <= 0) break;
+      const traits = [
+        c.role && `身份：${c.role}`,
+        c.gender && `性别：${c.gender}`,
+        c.age && `年龄：${c.age}`,
+        c.personality && `性格：${clip(c.personality, 220)}`,
+        c.appearance && `外貌：${clip(c.appearance, 160)}`,
+        c.background && `背景：${clip(c.background, 220)}`,
+        c.relationships && `关系：${clip(c.relationships, 200)}`,
+        c.arc && `人物弧光：${clip(c.arc, 160)}`,
+      ]
+        .filter(Boolean)
+        .join("；");
+      const line = `- ${c.name}（${traits}）`;
+      budget -= line.length;
+      lines.push(line);
+    }
+    parts.push(`【人物设定】\n${lines.join("\n")}`);
+  }
+
+  const volumes = listVolumes(projectId);
+  if (volumes.length) {
+    parts.push(
+      `【分卷结构】\n${volumes
+        .map(
+          (v, i) =>
+            `${i + 1}. ${v.title}${v.summary ? `：${clip(v.summary, 200)}` : ""}`
+        )
+        .join("\n")}`
+    );
+  }
+
+  const chapters = listChapters(projectId);
+  let chapter: (typeof chapters)[number] | undefined;
+  if (chapterId) {
+    chapter = chapters.find((c) => c.id === chapterId);
+    if (!chapter) chapter = getChapter(chapterId);
+  }
+
+  const index = chapter
+    ? chapters.findIndex((c) => c.id === chapter!.id)
+    : chapters.length;
+
+  const previous = chapters.slice(Math.max(0, index - 8), Math.max(0, index));
+  const recapLines = previous
+    .filter((c) => c.recap?.trim())
+    .map((c) => `- ${c.title}：${clip(c.recap, 420)}`);
+  if (recapLines.length) {
+    parts.push(`【前情记忆】\n${recapLines.join("\n")}`);
+  }
+  if (previous.length) {
+    const prevMeta = previous[previous.length - 1];
+    const prevFull = getChapter(prevMeta.id);
+    if (prevFull?.content) {
+      const tail = prevFull.content.trim().slice(-1600);
+      parts.push(`【上一章结尾】\n……${tail}`);
+    }
+  }
+
+  if (chapter) {
+    parts.push(
+      `【当前章节】\n${chapter.title}${
+        chapter.summary ? `\n本章大纲：${chapter.summary}` : ""
+      }`
+    );
+  }
+
+  return parts.join("\n\n");
+}
+
+export function buildOutlineContext(projectId: string): string {
+  const chapters = listChapters(projectId);
+  if (!chapters.length) return "（目前还没有任何章节大纲。）";
+  return chapters
+    .map(
+      (c, i) =>
+        `${i + 1}. ${c.title}${c.summary ? `：${clip(c.summary, 120)}` : ""}`
+    )
+    .join("\n");
+}
+
+type BuildMessagesInput = {
+  projectId: string;
+  task: string;
+  chapterId?: string;
+  content?: string;
+  instruction?: string;
+  history?: ChatMessage[];
+  chapterCount?: number;
+};
+
+export function buildMessages(input: BuildMessagesInput): {
+  messages: ChatMessage[];
+  system: string;
+} {
+  const project = getProject(input.projectId);
+  if (!project) throw new Error("作品不存在");
+
+  const instruction = (input.instruction || "").trim();
+  const context = buildBookContext(input.projectId, input.chapterId);
+  const chapter = input.chapterId ? getChapter(input.chapterId) : undefined;
+  const content = (input.content ?? chapter?.content ?? "").trim();
+  const chapterTitle = chapter?.title || "下一章";
+
+  const planner = ["outline", "characters", "world"].includes(input.task);
+  const system = projectSystemPrompt(
+    project,
+    input.task === "chat" ? "discuss" : planner ? "planner" : "writer"
+  );
+
+  const blocks: string[] = [context];
+  if (instruction) blocks.push(`【作者的具体要求】\n${instruction}`);
+
+  let taskPrompt = "";
+
+  switch (input.task) {
+    case "write": {
+      taskPrompt = `请根据上面的作品资料与本章大纲，完整写出《${chapterTitle}》这一章。
+
+要求：
+- 约 3000 字，允许 2500–3500 字浮动；
+- 严格围绕本章大纲展开，覆盖关键的场景、冲突与转折；
+- 与人物设定、前情摘要保持一致，自然承接上一章结尾；
+- 结尾留出合理的后续空间，不要总结全章，不要写「未完待续」；
+- 直接输出这一章的正文。
+${
+  content
+    ? `- 本章已有草稿，请将其视为素材重写，不要照抄，也不要保留草稿中的问题。\n【已有草稿】\n${clip(
+        content,
+        6000
+      )}`
+    : ""
+}`;
+      break;
+    }
+    case "continue": {
+      taskPrompt = `请从当前正文的结尾处自然续写，保持叙述视角、人称、语气与节奏一致。
+
+要求：
+- 不要重复已有内容，不要复述前情，不要另起炉灶；
+- 推进本章大纲中的后续情节，篇幅约 1000–1500 字；
+- 以一个自然的段落结束，不要写总结或「未完待续」；
+- 直接输出续写的正文。
+
+【当前正文结尾】
+${
+  content
+    ? `……${clip(content.slice(-4000), 4000)}`
+    : "（本章还没有正文，请根据大纲直接开始写。）"
+}`;
+      break;
+    }
+    case "polish": {
+      taskPrompt = `请润色下面的章节正文。
+
+要求：
+- 不改变情节走向、人物关系、对白含义与叙事视角；
+- 优化语言节奏、画面感、动作衔接与对话的自然度，修正病句和重复用词；
+- 删减冗余的概述与套话，让场景更具体；
+- 直接输出润色后的完整正文，不要解释修改内容，不要输出标题。
+
+【待润色正文】
+${clip(content, 16000) || "（正文为空）"}`;
+      break;
+    }
+    case "custom": {
+      taskPrompt = `请完成作者提出的创作任务。若任务只要求分析或建议，则直接回答；若要求写作，则输出小说正文。
+
+${instruction || "请根据作品资料，写一段约 800 字的场景。"}`;
+      break;
+    }
+    case "summary": {
+      taskPrompt = `请为《${chapterTitle}》写一段 120–220 字的情节摘要，作为后续章节的「前情记忆」。
+
+要求：
+- 保留关键人物、地点、核心事件、转折与本章结束时的状态；
+- 只陈述已经发生的事实，不评价、不剧透后续；
+- 只输出摘要正文，不要标题或「摘要：」前缀。
+
+【本章正文】
+${clip(content, 16000) || "（本章暂无正文）"}`;
+      break;
+    }
+    case "outline": {
+      const count = Math.min(Math.max(input.chapterCount || 12, 3), 60);
+      taskPrompt = `请为这部小说设计一份分卷分章大纲，共约 ${count} 章。
+
+要求：
+- 依据现有作品设定、人物与前情，设计完整、有因果链条的故事推进；
+- 每卷 6–12 章，卷名与章节名要有文学质感，避免「第X章：xxx」之外的模板化命名；
+- 每章 summary 用 120–200 字写清：场景、出场人物、核心冲突、转折、结果与埋下的钩子；
+- 章节顺序即叙事顺序，节奏要有张弛，高潮前后安排缓冲章；
+- 若已有章节大纲，请在其基础上续写或重构，避免重复。
+
+【现有大纲】
+${buildOutlineContext(input.projectId)}
+
+只输出如下 JSON 结构，不要 Markdown 代码块或任何解释：
+{
+  "volumes": [
+    {
+      "title": "卷名",
+      "summary": "本卷主线，80字以内",
+      "chapters": [
+        { "title": "章节名", "summary": "本章情节，120-200字" }
+      ]
+    }
+  ]
+}`;
+      break;
+    }
+    case "characters": {
+      taskPrompt = `请根据作品设定，设计 6–8 位核心与重要配角。
+
+要求：
+- 角色之间要有清晰的欲望冲突、关系张力与立场差异；
+- 每个人物都要有可写的弱点、秘密与成长空间；
+- 避免脸谱化，反派也要有可信的动机；
+- personality / appearance / background / relationships / arc 各 40–120 字，具体可写；
+- role 用「主角 / 女主 / 反派 / 重要配角 / 配角」之一。
+
+只输出如下 JSON 结构，不要 Markdown 代码块或任何解释：
+{
+  "characters": [
+    {
+      "name": "姓名",
+      "role": "主角",
+      "gender": "性别",
+      "age": "年龄",
+      "personality": "性格",
+      "appearance": "外貌",
+      "background": "背景经历",
+      "relationships": "人物关系",
+      "arc": "人物弧光"
+    }
+  ]
+}`;
+      break;
+    }
+    case "world": {
+      taskPrompt = `请根据作品设定，设计 8–12 条核心世界观设定，覆盖地点、势力、规则、历史、物品等。
+
+要求：
+- 每条设定都要能直接服务于情节或人物冲突，避免百科全书式的空泛罗列；
+- category 从「世界观 / 地点 / 势力 / 物品 / 规则 / 历史 / 其他」中选择；
+- content 每条 80–200 字，具体、有画面感、可被写进场景；
+- tags 用 1–3 个逗号分隔的关键词。
+
+只输出如下 JSON 结构，不要 Markdown 代码块或任何解释：
+{
+  "entries": [
+    {
+      "category": "地点",
+      "name": "名称",
+      "content": "设定内容",
+      "tags": "关键词1,关键词2"
+    }
+  ]
+}`;
+      break;
+    }
+    case "chat": {
+      const history = (input.history || [])
+        .filter((m) => m.role !== "system" && m.content?.trim())
+        .slice(-12);
+      return {
+        system,
+        messages: [
+          { role: "system", content: system },
+          ...(context
+            ? [{ role: "system" as const, content: context }]
+            : []),
+          ...history,
+          ...(instruction
+            ? [{ role: "user" as const, content: instruction }]
+            : []),
+        ],
+      };
+    }
+    default:
+      taskPrompt = instruction || "请继续写作。";
+  }
+
+  if (content && !["polish", "summary", "write"].includes(input.task)) {
+    // continue / custom 需要把当前稿放进上下文
+    if (input.task === "custom" && !content.includes(instruction)) {
+      taskPrompt += `\n\n【当前章节正文】\n${clip(content, 10000)}`;
+    }
+  }
+
+  const userPrompt = `${blocks.join("\n\n")}\n\n${taskPrompt}`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: userPrompt },
+    ],
+  };
+}
