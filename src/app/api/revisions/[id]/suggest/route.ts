@@ -1,5 +1,5 @@
 import {
-  chatOnce,
+  chatOnceDetailed,
   extractJson,
   safeText,
 } from "@/lib/ai";
@@ -8,6 +8,7 @@ import {
   getChapter,
   getProject,
   getRevision,
+  recordAiUsage,
 } from "@/lib/db";
 import { fail, jsonError, ok, readBody, str } from "@/lib/http";
 import { buildRevisionSuggestionMessages } from "@/lib/prompts";
@@ -46,18 +47,28 @@ export async function POST(req: Request, { params }: Params) {
       content: str(body.content),
     });
 
-    const text = await chatOnce(config, messages, {
+    const result = await chatOnceDetailed(config, messages, {
       json: true,
       temperature: 0.7,
-      maxTokens: 4096,
+      maxTokens: 8192,
       sessionId: revision.project_id,
+    });
+    recordAiUsage({
+      projectId: revision.project_id,
+      chapterId: revision.chapter_id,
+      kind: "revision_suggest",
+      model: config.model,
+      promptTokens: result.usage.promptTokens,
+      completionTokens: result.usage.completionTokens,
+      cost: result.usage.cost,
+      durationMs: result.durationMs,
     });
 
     const parsed = extractJson<{
       diagnosis?: unknown;
       suggestions?: unknown;
       replacement?: unknown;
-    }>(text);
+    }>(result.text);
 
     const rawList = Array.isArray(parsed.suggestions)
       ? parsed.suggestions

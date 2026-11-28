@@ -26,9 +26,11 @@ import { CharactersTab } from "./characters-tab";
 import { OutlineTab } from "./outline-tab";
 import { ChaptersTab } from "./chapters-tab";
 import { CanonTab } from "./canon-tab";
+import { DirectorTab } from "./director-tab";
 
 export type WorkspaceTab =
   | "overview"
+  | "director"
   | "entries"
   | "characters"
   | "canon"
@@ -37,6 +39,7 @@ export type WorkspaceTab =
 
 const TABS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "概览" },
+  { id: "director", label: "导演" },
   { id: "entries", label: "设定" },
   { id: "characters", label: "角色" },
   { id: "canon", label: "正史" },
@@ -48,12 +51,16 @@ export function Workspace({
   data,
   hasKey,
   model,
+  reviewModel,
   initialTab,
+  initialChapterId,
 }: {
   data: WorkspaceData;
   hasKey: boolean;
   model: string;
+  reviewModel: string;
   initialTab?: string;
+  initialChapterId?: string;
 }) {
   const { project, entries, characters, volumes, chapters } = data;
   const [tab, setTab] = useState<WorkspaceTab>(
@@ -69,6 +76,7 @@ export function Workspace({
 
   const counts: Record<WorkspaceTab, number | null> = {
     overview: null,
+    director: null,
     entries: entries.length,
     characters: characters.length,
     canon: null,
@@ -212,7 +220,11 @@ export function Workspace({
           ))}
           <span className="ml-auto hidden items-center gap-1.5 pr-1 text-[10px] text-ink-mute lg:flex">
             <Feather className="h-3 w-3" />
-            {hasKey ? `写作引擎 · ${model}` : "等待配置模型"}
+            {hasKey
+              ? reviewModel && reviewModel !== model
+                ? `写作 ${model} · 审稿 ${reviewModel}`
+                : `写作引擎 · ${model}`
+              : "等待配置模型"}
           </span>
         </div>
       </div>
@@ -225,6 +237,17 @@ export function Workspace({
               onNavigate={setTab}
               onCreateChapter={() => setChapterOpen(true)}
               onEditProject={() => setMetaOpen(true)}
+            />
+          ) : null}
+          {tab === "director" ? (
+            <DirectorTab
+              projectId={project.id}
+              chapters={chapters}
+              hasKey={hasKey}
+              model={model}
+              reviewModel={reviewModel}
+              initialChapterId={initialChapterId}
+              onChanged={() => router.refresh()}
             />
           ) : null}
           {tab === "entries" ? (

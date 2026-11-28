@@ -2,6 +2,12 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  AgentRun,
+  AgentRunDetail,
+  AgentRunStatus,
+  AgentStep,
+  AgentStepKey,
+  AgentStepStatus,
   AIConfig,
   CanonFact,
   Character,
@@ -181,6 +187,56 @@ function initDb(db: Database.Database) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      mode TEXT NOT NULL DEFAULT 'full',
+      status TEXT NOT NULL DEFAULT 'queued',
+      current_step TEXT NOT NULL DEFAULT '',
+      options TEXT NOT NULL DEFAULT '{}',
+      error TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      started_at TEXT,
+      finished_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_steps (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+      step_key TEXT NOT NULL,
+      title TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      output TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL DEFAULT '{}',
+      error TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      prompt_tokens INTEGER NOT NULL DEFAULT 0,
+      completion_tokens INTEGER NOT NULL DEFAULT 0,
+      cost REAL NOT NULL DEFAULT 0,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      started_at TEXT,
+      finished_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ai_usage (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      kind TEXT NOT NULL,
+      model TEXT NOT NULL DEFAULT '',
+      prompt_tokens INTEGER NOT NULL DEFAULT 0,
+      completion_tokens INTEGER NOT NULL DEFAULT 0,
+      cost REAL NOT NULL DEFAULT 0,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -199,6 +255,10 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_plot_threads_project ON plot_threads(project_id);
     CREATE INDEX IF NOT EXISTS idx_timeline_project ON timeline_events(project_id);
     CREATE INDEX IF NOT EXISTS idx_book_audits_project ON book_audits(project_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_agent_runs_project ON agent_runs(project_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status);
+    CREATE INDEX IF NOT EXISTS idx_agent_steps_run ON agent_steps(run_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_project ON ai_usage(project_id, created_at);
   `);
 
   // 轻量迁移：为旧数据库补上前情记忆字段
@@ -218,6 +278,28 @@ function initDb(db: Database.Database) {
     .all() as Array<{ name: string }>;
   if (!projectCols.some((column) => column.name === "deleted_at")) {
     db.exec("ALTER TABLE projects ADD COLUMN deleted_at TEXT");
+  }
+
+  // 轻量迁移：记录批注由哪次导演任务生成，便于重跑时清理
+  const revisionCols = db
+    .prepare("PRAGMA table_info(revisions)")
+    .all() as Array<{ name: string }>;
+  if (!revisionCols.some((column) => column.name === "agent_run_id")) {
+    db.exec("ALTER TABLE revisions ADD COLUMN agent_run_id TEXT");
+  }
+
+  // 轻量迁移：记录调用费用（OpenCode Go 返回 list_cost）
+  const stepCols = db
+    .prepare("PRAGMA table_info(agent_steps)")
+    .all() as Array<{ name: string }>;
+  if (!stepCols.some((column) => column.name === "cost")) {
+    db.exec("ALTER TABLE agent_steps ADD COLUMN cost REAL NOT NULL DEFAULT 0");
+  }
+  const usageCols = db
+    .prepare("PRAGMA table_info(ai_usage)")
+    .all() as Array<{ name: string }>;
+  if (!usageCols.some((column) => column.name === "cost")) {
+    db.exec("ALTER TABLE ai_usage ADD COLUMN cost REAL NOT NULL DEFAULT 0");
   }
 }
 
@@ -786,14 +868,15 @@ export function createRevision(input: {
   category: string;
   startOffset?: number | null;
   endOffset?: number | null;
+  agentRunId?: string | null;
 }): Revision {
   const id = uid();
   const ts = now();
   getDb()
     .prepare(
       `INSERT INTO revisions
-        (id, project_id, chapter_id, target, quote, note, category, status, start_offset, end_offset, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`
+        (id, project_id, chapter_id, target, quote, note, category, status, start_offset, end_offset, agent_run_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -805,6 +888,7 @@ export function createRevision(input: {
       input.category,
       input.startOffset ?? null,
       input.endOffset ?? null,
+      input.agentRunId || null,
       ts,
       ts
     );
@@ -1215,6 +1299,439 @@ export function getLatestBookAudit(projectId: string) {
   }
 }
 
+/* ------------------------------- agent runs ------------------------------ */
+
+type AgentRunRow = {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  mode: string;
+  status: string;
+  current_step: string;
+  options: string;
+  error: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string;
+  chapter_title?: string | null;
+};
+
+type AgentStepRow = {
+  id: string;
+  run_id: string;
+  step_key: string;
+  title: string;
+  role: string;
+  sort_order: number;
+  status: string;
+  output: string;
+  data: string;
+  error: string;
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost: number;
+  duration_ms: number;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function jsonObject(value: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function mapAgentRun(row: AgentRunRow): AgentRun {
+  const options = jsonObject(row.options);
+  return {
+    id: row.id,
+    project_id: row.project_id,
+    chapter_id: row.chapter_id,
+    mode: row.mode === "review" ? "review" : "full",
+    status: row.status as AgentRunStatus,
+    current_step: row.current_step,
+    options: {
+      overwrite: Boolean(options.overwrite),
+      annotate: options.annotate !== false,
+    },
+    error: row.error,
+    created_at: row.created_at,
+    started_at: row.started_at,
+    finished_at: row.finished_at,
+    updated_at: row.updated_at,
+    chapter_title: row.chapter_title || undefined,
+  };
+}
+
+function mapAgentStep(row: AgentStepRow): AgentStep {
+  return {
+    id: row.id,
+    run_id: row.run_id,
+    step_key: row.step_key as AgentStepKey,
+    title: row.title,
+    role: row.role,
+    sort_order: row.sort_order,
+    status: row.status as AgentStepStatus,
+    output: row.output,
+    data: jsonObject(row.data),
+    error: row.error,
+    model: row.model,
+    prompt_tokens: row.prompt_tokens,
+    completion_tokens: row.completion_tokens,
+    cost: row.cost,
+    duration_ms: row.duration_ms,
+    started_at: row.started_at,
+    finished_at: row.finished_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+export function listAgentSteps(runId: string): AgentStep[] {
+  return (
+    getDb()
+      .prepare(
+        "SELECT * FROM agent_steps WHERE run_id = ? ORDER BY sort_order, created_at"
+      )
+      .all(runId) as AgentStepRow[]
+  ).map(mapAgentStep);
+}
+
+export function getAgentRun(id: string): AgentRun | undefined {
+  const row = getDb()
+    .prepare(
+      `SELECT r.*, ch.title AS chapter_title
+       FROM agent_runs r
+       LEFT JOIN chapters ch ON ch.id = r.chapter_id
+       WHERE r.id = ?`
+    )
+    .get(id) as AgentRunRow | undefined;
+  return row ? mapAgentRun(row) : undefined;
+}
+
+export function getAgentRunDetail(id: string): AgentRunDetail | undefined {
+  const run = getAgentRun(id);
+  if (!run) return undefined;
+  return { ...run, steps: listAgentSteps(id) };
+}
+
+export function listAgentRuns(projectId: string, limit = 12): AgentRunDetail[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT r.*, ch.title AS chapter_title
+       FROM agent_runs r
+       LEFT JOIN chapters ch ON ch.id = r.chapter_id
+       WHERE r.project_id = ?
+       ORDER BY r.created_at DESC
+       LIMIT ?`
+    )
+    .all(projectId, Math.min(Math.max(limit, 1), 50)) as AgentRunRow[];
+  return rows.map((row) => ({
+    ...mapAgentRun(row),
+    steps: listAgentSteps(row.id),
+  }));
+}
+
+export function createAgentRun(input: {
+  projectId: string;
+  chapterId: string;
+  mode: "full" | "review";
+  options: { overwrite?: boolean; annotate?: boolean };
+  steps: Array<{ stepKey: AgentStepKey; title: string; role: string }>;
+}): AgentRunDetail {
+  const db = getDb();
+  const ts = now();
+  const runId = uid();
+  const insertRun = db.prepare(
+    `INSERT INTO agent_runs
+      (id, project_id, chapter_id, mode, status, current_step, options, error, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'queued', '', ?, '', ?, ?)`
+  );
+  const insertStep = db.prepare(
+    `INSERT INTO agent_steps
+      (id, run_id, step_key, title, role, sort_order, status, output, data, error, model, prompt_tokens, completion_tokens, duration_ms, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'pending', '', '{}', '', '', 0, 0, 0, ?, ?)`
+  );
+  const create = db.transaction(() => {
+    insertRun.run(
+      runId,
+      input.projectId,
+      input.chapterId,
+      input.mode,
+      JSON.stringify(input.options),
+      ts,
+      ts
+    );
+    input.steps.forEach((step, index) => {
+      insertStep.run(
+        uid(),
+        runId,
+        step.stepKey,
+        step.title,
+        step.role,
+        index,
+        ts,
+        ts
+      );
+    });
+  });
+  create();
+  return getAgentRunDetail(runId)!;
+}
+
+export function updateAgentRun(
+  id: string,
+  patch: Partial<{
+    status: AgentRunStatus;
+    current_step: string;
+    error: string;
+    started_at: string | null;
+    finished_at: string | null;
+  }>
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of [
+    "status",
+    "current_step",
+    "error",
+    "started_at",
+    "finished_at",
+  ] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE agent_runs SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function updateAgentStep(
+  id: string,
+  patch: Partial<{
+    status: AgentStepStatus;
+    output: string;
+    data: Record<string, unknown>;
+    error: string;
+    model: string;
+    prompt_tokens: number;
+    completion_tokens: number;
+    cost: number;
+    duration_ms: number;
+    started_at: string | null;
+    finished_at: string | null;
+  }>
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of [
+    "status",
+    "output",
+    "error",
+    "model",
+    "prompt_tokens",
+    "completion_tokens",
+    "cost",
+    "duration_ms",
+    "started_at",
+    "finished_at",
+  ] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (patch.data !== undefined) {
+    sets.push("data = ?");
+    values.push(JSON.stringify(patch.data));
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE agent_steps SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function claimNextAgentRun(): AgentRun | undefined {
+  const db = getDb();
+  const claim = db.transaction(() => {
+    const row = db
+      .prepare(
+        `SELECT r.*, ch.title AS chapter_title
+         FROM agent_runs r
+         LEFT JOIN chapters ch ON ch.id = r.chapter_id
+         WHERE r.status = 'queued'
+         ORDER BY r.created_at
+         LIMIT 1`
+      )
+      .get() as AgentRunRow | undefined;
+    if (!row) return undefined;
+    const ts = now();
+    const result = db
+      .prepare(
+        "UPDATE agent_runs SET status = 'running', started_at = COALESCE(started_at, ?), updated_at = ? WHERE id = ? AND status = 'queued'"
+      )
+      .run(ts, ts, row.id);
+    if (result.changes !== 1) return undefined;
+    return mapAgentRun({
+      ...row,
+      status: "running",
+      started_at: row.started_at || ts,
+      updated_at: ts,
+    });
+  });
+  return claim();
+}
+
+export function recoverInterruptedAgentRuns() {
+  const db = getDb();
+  const ts = now();
+  db.prepare(
+    "UPDATE agent_steps SET status = 'pending', started_at = NULL, updated_at = ? WHERE status = 'running'"
+  ).run(ts);
+  db.prepare(
+    "UPDATE agent_runs SET status = 'paused', error = ?, updated_at = ? WHERE status = 'running'"
+  ).run(
+    "应用重启，任务已暂停。点击「继续」可从当前步骤恢复。",
+    ts
+  );
+}
+
+export function resetAgentRunFromStep(runId: string, stepKey?: string) {
+  const run = getAgentRun(runId);
+  if (!run) throw new Error("任务不存在。");
+  if (run.status === "running" || run.status === "queued") {
+    throw new Error("任务正在执行，请先暂停或等待完成。");
+  }
+  const steps = listAgentSteps(runId);
+  if (!steps.length) throw new Error("任务没有可重试的步骤。");
+
+  let index = -1;
+  if (stepKey) {
+    index = steps.findIndex((step) => step.step_key === stepKey);
+    if (index < 0) throw new Error("找不到要重试的步骤。");
+  } else {
+    index = steps.findIndex(
+      (step) => step.status === "failed" || step.status === "pending"
+    );
+    if (index < 0) index = steps.length - 1;
+  }
+
+  const db = getDb();
+  const ts = now();
+  const reset = db.transaction(() => {
+    for (const step of steps.slice(index)) {
+      db.prepare(
+        `UPDATE agent_steps
+         SET status = 'pending', output = '', data = '{}', error = '',
+             model = '', prompt_tokens = 0, completion_tokens = 0,
+             cost = 0, duration_ms = 0, started_at = NULL, finished_at = NULL,
+             updated_at = ?
+         WHERE id = ?`
+      ).run(ts, step.id);
+    }
+    db.prepare(
+      `UPDATE agent_runs
+       SET status = 'queued', error = '', current_step = '',
+           finished_at = NULL, updated_at = ?
+       WHERE id = ?`
+    ).run(ts, runId);
+  });
+  reset();
+  return getAgentRunDetail(runId)!;
+}
+
+export function hasQueuedAgentRuns(): boolean {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS count FROM agent_runs WHERE status = 'queued'")
+    .get() as { count: number };
+  return row.count > 0;
+}
+
+export function deleteAgentRun(id: string) {
+  const run = getAgentRun(id);
+  if (!run) return;
+  if (run.status === "running" || run.status === "queued") {
+    throw new Error("任务正在执行，不能删除。");
+  }
+  const db = getDb();
+  const remove = db.transaction(() => {
+    db.prepare(
+      "UPDATE revisions SET agent_run_id = NULL WHERE agent_run_id = ?"
+    ).run(id);
+    db.prepare("DELETE FROM agent_runs WHERE id = ?").run(id);
+  });
+  remove();
+}
+
+export function deleteAgentRunRevisions(runId: string) {
+  getDb().prepare("DELETE FROM revisions WHERE agent_run_id = ?").run(runId);
+}
+
+/* --------------------------------- usage -------------------------------- */
+
+export function recordAiUsage(input: {
+  projectId: string;
+  chapterId?: string | null;
+  kind: string;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  cost?: number;
+  durationMs: number;
+}) {
+  getDb()
+    .prepare(
+      `INSERT INTO ai_usage
+        (id, project_id, chapter_id, kind, model, prompt_tokens, completion_tokens, cost, duration_ms, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      uid(),
+      input.projectId,
+      input.chapterId || null,
+      input.kind,
+      input.model,
+      Math.max(0, Math.round(input.promptTokens)),
+      Math.max(0, Math.round(input.completionTokens)),
+      Math.max(0, input.cost || 0),
+      Math.max(0, Math.round(input.durationMs)),
+      now()
+    );
+}
+
+export function getProjectUsage(projectId: string) {
+  return getDb()
+    .prepare(
+      `SELECT COUNT(*) AS calls,
+              COALESCE(SUM(prompt_tokens), 0) AS promptTokens,
+              COALESCE(SUM(completion_tokens), 0) AS completionTokens,
+              COALESCE(SUM(cost), 0) AS cost
+       FROM ai_usage WHERE project_id = ?`
+    )
+    .get(projectId) as {
+    calls: number;
+    promptTokens: number;
+    completionTokens: number;
+    cost: number;
+  };
+}
+
 /* ------------------------------- settings ------------------------------- */
 
 export function getAIConfig(): AIConfig {
@@ -1227,6 +1744,16 @@ export function getAIConfig(): AIConfig {
   } catch {
     return { ...DEFAULT_AI_CONFIG };
   }
+}
+
+export function getReviewConfig(): AIConfig {
+  const config = getAIConfig();
+  const model = (config.reviewModel || "").trim();
+  return {
+    ...config,
+    model: model || config.model,
+    temperature: 0.3,
+  };
 }
 
 export function saveAIConfig(config: AIConfig) {

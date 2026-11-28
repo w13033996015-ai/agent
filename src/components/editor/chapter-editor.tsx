@@ -19,6 +19,7 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Clapperboard,
   Download,
   History,
   MessageSquarePlus,
@@ -478,6 +479,15 @@ export function ChapterEditor({
           <ShieldCheck className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">审稿</span>
         </button>
+        <Link
+          href={`/project/${project.id}?tab=director&chapter=${chapter.id}`}
+          onClick={saveBeforeNavigate}
+          title="让总导演策划、起草并审稿本章"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+        >
+          <Clapperboard className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">导演</span>
+        </Link>
         <button
           onClick={() => setDrawer("chapters")}
           title="章节目录"

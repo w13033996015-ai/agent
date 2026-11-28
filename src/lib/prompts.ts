@@ -978,3 +978,50 @@ ${laterLines.length ? laterLines.join("\n") : "（本章是最后一章）"}
     ],
   };
 }
+
+export function buildDirectorPlanMessages(input: {
+  projectId: string;
+  chapterId: string;
+  content?: string;
+}): { messages: ChatMessage[]; system: string } {
+  const project = getProject(input.projectId);
+  const chapter = getChapter(input.chapterId);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const context = buildBookContext(input.projectId, input.chapterId);
+  const existing = (input.content || chapter.content || "").trim();
+
+  const system = `${projectSystemPrompt(project, "planner")}
+
+你现在的身份是这部小说的「总导演」。在正式写本章之前，先制定一份可执行的本章拍摄计划，供写作 Agent 使用。
+规则：
+- 只做本章，不要扩展到后续多章。
+- 必须依据已提供的正史、人物状态、伏笔、时间线、本章大纲和前情记忆。
+- 计划要具体到场景与动作，不要写空泛的主题分析。
+- 不要写正文，不要输出 JSON，不要使用 Markdown 标题。
+- 全文控制在 350–650 字。
+
+按以下格式输出纯文本：
+【本章目标】一句话说明本章必须完成的叙事任务。
+【场景节拍】3–6 个节拍，每个写明：地点、人物、发生什么、情绪或信息如何变化。
+【人物与状态】出场人物在本章开始与结束时的位置、目标、已知信息变化。
+【伏笔与回收】本章要推进、埋下或回收的线索；没有就写「无」。
+【结尾钩子】本章最后留下什么悬念或情绪。
+【连续性风险】写作时最容易写错的地方，提醒写作 Agent 避开。`;
+
+  const user = `【本章】\n${chapter.title}\n${
+    chapter.summary
+      ? `本章大纲：${chapter.summary}\n`
+      : "（本章还没有大纲，请依据全书结构判断本章任务）\n"
+  }${context}
+
+${existing ? `【已有草稿（本次可能重写）】\n${clip(existing, 6000)}\n\n` : ""}请为本章制定拍摄计划。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+}

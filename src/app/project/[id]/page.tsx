@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; chapter?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -18,7 +18,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProjectPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { tab } = await searchParams;
+  const { tab, chapter } = await searchParams;
+  const initialTab = Array.isArray(tab) ? tab[0] : tab;
+  const initialChapterId = Array.isArray(chapter) ? chapter[0] : chapter;
   const data = getWorkspace(id);
   if (!data) notFound();
   const config = getAIConfig();
@@ -28,7 +30,9 @@ export default async function ProjectPage({ params, searchParams }: Props) {
       data={data}
       hasKey={Boolean(config.apiKey)}
       model={config.model}
-      initialTab={tab}
+      reviewModel={config.reviewModel || config.model}
+      initialTab={initialTab}
+      initialChapterId={initialChapterId}
     />
   );
 }

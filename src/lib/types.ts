@@ -86,6 +86,8 @@ export type AIConfig = {
   baseURL: string;
   apiKey: string;
   model: string;
+  reviewModel: string;
+  reviewThinking: boolean;
   temperature: number;
   maxTokens: number;
 };
@@ -279,6 +281,70 @@ export type ImpactResult = {
   affected: ImpactedChapter[];
 };
 
+export type AgentRunStatus =
+  | "queued"
+  | "running"
+  | "paused"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type AgentStepStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "skipped";
+
+export type AgentStepKey = "plan" | "write" | "review" | "annotate";
+
+export type AgentRunOptions = {
+  overwrite?: boolean;
+  annotate?: boolean;
+};
+
+export type AgentRun = {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  mode: "full" | "review";
+  status: AgentRunStatus;
+  current_step: string;
+  options: AgentRunOptions;
+  error: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string;
+  chapter_title?: string;
+};
+
+export type AgentStep = {
+  id: string;
+  run_id: string;
+  step_key: AgentStepKey;
+  title: string;
+  role: string;
+  sort_order: number;
+  status: AgentStepStatus;
+  output: string;
+  data: Record<string, unknown>;
+  error: string;
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost: number;
+  duration_ms: number;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AgentRunDetail = AgentRun & {
+  steps: AgentStep[];
+};
+
 export type WorkspaceData = {
   project: Project;
   entries: Entry[];
@@ -372,6 +438,8 @@ export const DEFAULT_AI_CONFIG: AIConfig = {
   baseURL: "https://api.deepseek.com",
   apiKey: "",
   model: "deepseek-chat",
+  reviewModel: "",
+  reviewThinking: false,
   temperature: 0.85,
   maxTokens: 8192,
 };

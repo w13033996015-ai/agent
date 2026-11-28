@@ -38,7 +38,12 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
 
   function update<K extends keyof AIConfig>(key: K, value: AIConfig[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
-    if (key === "apiKey" || key === "baseURL" || key === "model") {
+    if (
+      key === "apiKey" ||
+      key === "baseURL" ||
+      key === "model" ||
+      key === "reviewModel"
+    ) {
       setTestResult(null);
     }
   }
@@ -51,6 +56,7 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
       provider: id,
       baseURL: next.baseURL || prev.baseURL,
       model: next.models[0] || prev.model,
+      reviewModel: "",
     }));
     setTestResult(null);
   }
@@ -260,6 +266,43 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
                 ))}
               </datalist>
             </div>
+
+            <div>
+              <label className="label" htmlFor="review-model">
+                审稿模型 · 可选
+              </label>
+              <input
+                id="review-model"
+                value={form.reviewModel}
+                onChange={(e) => update("reviewModel", e.target.value)}
+                placeholder={form.model || "留空则沿用写作模型"}
+                list="model-suggestions"
+                className="field font-mono !text-xs"
+              />
+              <p className="mt-1.5 text-[10px] leading-5 text-ink-mute">
+                用于连续性审稿、全书体检、正史提取、影响分析与导演审稿。
+                可以填同网关下更稳的模型；留空则使用写作模型。
+              </p>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-line bg-card/50 px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={form.reviewThinking}
+                onChange={(e) => update("reviewThinking", e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 accent-cinnabar"
+              />
+              <span>
+                <span className="block text-[11px] font-medium text-ink">
+                  允许审稿模型深度思考
+                </span>
+                <span className="mt-0.5 block text-[10px] leading-5 text-ink-mute">
+                  默认关闭，审稿更快、更省 token，结构化 JSON 更稳定。
+                  开启后可能提升复杂矛盾的发现率，但推理模型容易把输出预算耗尽。
+                  仅对 OpenCode Go 生效。
+                </span>
+              </span>
+            </label>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>

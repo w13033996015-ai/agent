@@ -1,18 +1,17 @@
+import { chatOnceDetailed, extractJson } from "@/lib/ai";
+import { normalizeContinuityResult } from "@/lib/continuity";
 import {
-  chatOnce,
-  extractJson,
-  safeText,
-} from "@/lib/ai";
-import {
-  getAIConfig,
   getChapter,
   getProject,
+  getReviewConfig,
+  recordAiUsage,
 } from "@/lib/db";
 import { fail, jsonError, ok, readBody, str } from "@/lib/http";
 import { buildContinuityReviewMessages } from "@/lib/prompts";
-import { ContinuityIssue } from "@/lib/types";
 
 type Params = { params: Promise<{ id: string }> };
+
+export const runtime = "nodejs";
 
 export async function POST(req: Request, { params }: Params) {
   try {
@@ -21,7 +20,7 @@ export async function POST(req: Request, { params }: Params) {
     if (!chapter) return fail("章节不存在。", 404);
     if (!getProject(chapter.project_id)) return fail("作品不存在。", 404);
 
-    const config = getAIConfig();
+    const config = getReviewConfig();
     if (!config.apiKey) {
       return fail("尚未配置模型，请先前往「设置」填写 API Key。", 400);
     }
@@ -35,47 +34,26 @@ export async function POST(req: Request, { params }: Params) {
       chapterId: chapter.id,
       content,
     });
-    const text = await chatOnce(config, messages, {
+    const result = await chatOnceDetailed(config, messages, {
       json: true,
       temperature: 0.3,
-      maxTokens: 8192,
+      maxTokens: 16384,
       sessionId: chapter.project_id,
+      disableThinking: !config.reviewThinking,
     });
-    const parsed = extractJson<{
-      summary?: unknown;
-      issues?: unknown;
-    }>(text);
-
-    const severities = ["blocking", "warning", "info"] as const;
-    const issues: ContinuityIssue[] = (
-      Array.isArray(parsed.issues) ? parsed.issues : []
-    )
-      .slice(0, 15)
-      .map((item) => {
-        const issue = item as Record<string, unknown>;
-        const severityRaw = safeText(issue.severity, 20);
-        const severity = (severities as readonly string[]).includes(
-          severityRaw
-        )
-          ? (severityRaw as ContinuityIssue["severity"])
-          : "warning";
-        let quote = safeText(issue.quote, 500);
-        if (quote && !content.includes(quote)) quote = "";
-        return {
-          severity,
-          category: safeText(issue.category, 40) || "其他",
-          issue: safeText(issue.issue, 2000),
-          evidence: safeText(issue.evidence, 2000),
-          suggestion: safeText(issue.suggestion, 2000),
-          quote,
-        };
-      })
-      .filter((issue) => issue.issue);
-
-    return ok({
-      summary: safeText(parsed.summary, 800),
-      issues,
+    const parsed = extractJson<Record<string, unknown>>(result.text);
+    recordAiUsage({
+      projectId: chapter.project_id,
+      chapterId: chapter.id,
+      kind: "continuity",
+      model: config.model,
+      promptTokens: result.usage.promptTokens,
+      completionTokens: result.usage.completionTokens,
+      cost: result.usage.cost,
+      durationMs: result.durationMs,
     });
+
+    return ok(normalizeContinuityResult(parsed, content));
   } catch (error) {
     return jsonError(error, "连续性审稿失败。");
   }

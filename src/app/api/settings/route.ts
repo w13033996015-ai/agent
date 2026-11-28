@@ -33,6 +33,8 @@ export async function PUT(req: Request) {
       provider,
       baseURL,
       model,
+      reviewModel: str(body.reviewModel).trim(),
+      reviewThinking: body.reviewThinking === true,
       apiKey,
       temperature: Math.min(Math.max(num(body.temperature, 0.85), 0), 2),
       maxTokens: Math.min(Math.max(num(body.maxTokens, 4096), 256), 16384),

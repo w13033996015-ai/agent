@@ -1,17 +1,18 @@
 import {
-  chatOnce,
+  chatOnceDetailed,
   extractJson,
   safeText,
 } from "@/lib/ai";
 import {
-  getAIConfig,
   getChapter,
   getProject,
+  getReviewConfig,
   listCanonFacts,
   listChapters,
   listCharacterStates,
   listPlotThreads,
   listTimelineEvents,
+  recordAiUsage,
 } from "@/lib/db";
 import { fail, jsonError, ok, readBody, str } from "@/lib/http";
 import { buildChapterImpactMessages } from "@/lib/prompts";
@@ -26,7 +27,7 @@ export async function POST(req: Request, { params }: Params) {
     if (!chapter) return fail("章节不存在。", 404);
     if (!getProject(chapter.project_id)) return fail("作品不存在。", 404);
 
-    const config = getAIConfig();
+    const config = getReviewConfig();
     if (!config.apiKey) {
       return fail("尚未配置模型，请先前往「设置」填写 API Key。", 400);
     }
@@ -101,16 +102,27 @@ export async function POST(req: Request, { params }: Params) {
       chapterId: chapter.id,
       content,
     });
-    const text = await chatOnce(config, messages, {
+    const result = await chatOnceDetailed(config, messages, {
       json: true,
       temperature: 0.3,
-      maxTokens: 8192,
+      maxTokens: 16384,
       sessionId: chapter.project_id,
+      disableThinking: !config.reviewThinking,
+    });
+    recordAiUsage({
+      projectId: chapter.project_id,
+      chapterId: chapter.id,
+      kind: "impact",
+      model: config.model,
+      promptTokens: result.usage.promptTokens,
+      completionTokens: result.usage.completionTokens,
+      cost: result.usage.cost,
+      durationMs: result.durationMs,
     });
     const parsed = extractJson<{
       summary?: unknown;
       affected?: unknown;
-    }>(text);
+    }>(result.text);
 
     const laterByTitle = new Map(later.map((item) => [item.title, item]));
     const severities = ["high", "medium", "low"] as const;

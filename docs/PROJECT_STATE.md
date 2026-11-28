@@ -22,7 +22,8 @@ Noval Studio 是一个本地运行的 AI 长篇小说创作台：
 - `v1`：首个完整版本
 - `v1.1`：OpenCode Go 接入
 - `v1.2`：修订批注与 AI 自动替换
-- 正史库 / 连续性审稿 / 全书体检属于 v2 的第一阶段，已提交 Git（无 tag）
+- v2 第一阶段：正史库 / 连续性审稿 / 全书体检 / 批量归档 / 影响分析（已提交 Git，无 tag）
+- v2.1：后台总导演、任务队列、角色模型路由、审稿 thinking 开关与 token / 费用记录（已实现）
 
 运行：
 
@@ -113,11 +114,25 @@ OpenCode Go 用户：服务商选 OpenCode Go，Base URL 为
 - 本章尚未归档正史时，会明确提示置信度有限
 - 只分析，不自动修改任何内容
 
-### 8. 安全
+### 8. 总导演（后台任务）
+
+入口：作品页「导演」页签。
+
+- 两种模式：完整导演（策划 → 写作 → 审稿 → 批注）、只审稿（审稿 → 批注）
+- 任务写入 `agent_runs` / `agent_steps`，由本地 Node 进程内的单并发 worker 顺序执行
+- 可暂停、继续、取消、从任一步重跑；关闭页面后任务仍在运行
+- 服务重启时，运行中的任务会转为暂停，可手动继续
+- 正文只在空章或勾选「覆盖现有草稿」时写入；重写前自动保存历史快照
+- 审稿问题自动转成修订批注；只生成批注，不自动改正文、不自动写入正史
+- 每一步保存输出、模型、耗时、prompt / completion tokens
+- 同一章节同时只允许一个排队 / 执行 / 暂停中的任务
+
+### 9. 安全
 
 - 作品删除为软删除，进入「回收站」
 - 可恢复；永久删除需二次确认
 - 正文 AI 替换前自动快照
+- 导演重写正文前自动快照
 - 发生过一次误删，通过 SQLite WAL 恢复；恢复备份保留在 `data/backups/`
 
 ## 四、关键架构决策
@@ -145,23 +160,43 @@ OpenCode Go 用户：服务商选 OpenCode Go，Base URL 为
 
 当前不是自治多 Agent 会话，而是确定性的专业角色：
 
-- 策划 / 大纲生成
-- 写作
+- 总导演 / 策划：制定本章场景节拍
+- 写作：按大纲、正史与导演计划写正文
 - 连续性审稿
-- 修订建议
+- 修订建议 / 修订批注整理
 - 记忆管理员
 - 全书体检
 
 所有角色共享同一份正史和用户确认门。
 
+### 后台任务模型
+
+- 一个本地 Node 进程内只有一个 worker，按创建时间顺序执行 `agent_runs`
+- 步骤状态持久化在 SQLite，页面只负责轮询展示，不承担执行
+- 重启恢复：`running` 步骤回到 `pending`，任务回到 `paused`
+- 重跑某一步时，重置该步及其后续步骤；重新执行「整理修订批注」会先删除该任务上次生成的批注
+- 没有引入外部队列或 Redis，保持本地单机、零额外依赖
+
+### 模型路由
+
+- 写作模型：正文生成、导演策划、修订建议
+- 审稿模型：连续性审稿、全书体检、正史提取、影响分析、导演审稿
+- 审稿模型在设置页可选；留空时沿用写作模型
+- OpenCode Go 审稿默认关闭 thinking；设置页可开启深度思考
+- 每次 AI 调用把 token、耗时与网关返回的估算费用写入 `ai_usage`；导演步骤另外单独保存
+- 导演页顶部显示本书累计调用次数、token 与估算费用
+
 ### 模型行为注意
 
 OpenCode Go 的 `deepseek-v4.1-flash` 在复杂任务上会产生大量内部推理（`reasoning_content`）。
-全书体检曾因 `max_tokens` 不足导致 `finish_reason: length` 且没有正文，所以：
+实测发现：连续性审稿在 8192 和 16384 输出预算下都可能被推理内容全部占满，`finish_reason: length` 且正文为空。处理方式：
 
-- 体检使用 16384 输出预算
+- 审稿类调用默认发送 `thinking: { type: "disabled" }`（仅 OpenCode Go）
+- 关闭 thinking 后，同一章审稿约 3–6 秒返回，输出预算只用于 JSON 正文
+- 设置页可勾选「允许审稿模型深度思考」恢复推理，用于需要更深分析的章节
+- 全书体检 / 审稿 / 提取 / 影响分析使用 16384 输出预算
 - `src/lib/ai.ts` 会在空响应时记录 finish_reason / 是否有 reasoning
-- 后续可增加「审稿专用模型」配置，用非推理模型或更强模型
+- 已增加可选的「审稿模型」配置；审稿类任务可改用非推理或更稳的模型
 
 ## 五、数据表
 
@@ -175,12 +210,14 @@ OpenCode Go 的 `deepseek-v4.1-flash` 在复杂任务上会产生大量内部推
 
 v1.2 / v2：
 
-- `revisions` / `revision_messages`
+- `revisions` / `revision_messages`（`revisions.agent_run_id` 标记导演生成的批注）
 - `canon_facts`
 - `character_states`
 - `plot_threads`
 - `timeline_events`
 - `book_audits`
+- `agent_runs` / `agent_steps`（后台导演任务与步骤，含 token / cost）
+- `ai_usage`（每次模型调用的 token、耗时与估算费用）
 
 迁移策略：`src/lib/db.ts` 的 `initDb` 用 `CREATE TABLE IF NOT EXISTS` + `PRAGMA table_info` 做轻量迁移。
 
@@ -189,18 +226,24 @@ v1.2 / v2：
 ```
 src/lib/db.ts            SQLite schema / 查询 / 迁移
 src/lib/prompts.ts       所有上下文与 Agent 提示词
-src/lib/ai.ts            模型调用 / SSE / JSON 解析 / Go headers
+src/lib/ai.ts            模型调用 / 流式 / JSON 解析 / token usage / Go headers
+src/lib/agent-runner.ts  后台 worker、导演流水线、步骤执行
+src/lib/agent-pipeline.ts 导演步骤定义、分类映射、正文清洗
+src/lib/continuity.ts    连续性审稿结果标准化
 src/lib/client-ai.ts     浏览器端流式请求
 src/app/api/              所有 REST 路由
 src/components/editor/   章节编辑器 / AI 面板 / 修订 / 审稿
-src/components/workspace/工作区 / 正史 / 大纲 / 全书体检
+src/components/workspace/工作区 / 正史 / 导演 / 大纲 / 全书体检
 ```
 
 关键接口：
 
+- `GET|POST /api/projects/[id]/runs`（导演任务列表 / 启动）
+- `GET|PATCH|DELETE /api/runs/[id]`（详情 / 暂停·继续·取消·重跑 / 删除记录）
 - `POST /api/chapters/[id]/canon/extract`
 - `POST /api/chapters/[id]/canon/commit`
 - `POST /api/chapters/[id]/continuity`
+- `POST /api/chapters/[id]/impact`
 - `POST /api/projects/[id]/audit`（GET 读最近报告）
 - `GET /api/projects/[id]/canon`
 - `POST /api/projects/[id]/canon/facts|threads`
@@ -216,22 +259,16 @@ src/components/workspace/工作区 / 正史 / 大纲 / 全书体检
 
 ## 八、下一步路线
 
-1. **后台任务队列 + 总导演**
-   - `agent_runs` / `agent_steps` 表
-   - 章节流水线：策划 → 起草 → 审稿 → 修订 → 记忆归档
-   - 可暂停 / 继续 / 重试 / 查看每步输出
-   - 需要 SSE 或轮询进度，不能依赖单个长 HTTP 请求
+1. **全书评测与成本**
+   - 固定回归测试项目与基线
+   - 量化：矛盾数、重复率、伏笔回收率、每章耗时 / token / 费用
+   - 在导演页已有本书累计用量；下一步做按任务 / 模型 / 章节的细分面板
+   - 对比不同写作模型、审稿模型、thinking 开关与提示词版本，用于 prompt 迭代
 
-2. **模型路由**
-   - 正文：deepseek-v4.1-flash
-   - 审稿 / 体检：更稳的推理模型或非推理模型
-   - 在设置页增加「审稿模型」或角色路由配置
-   - 记录 token / 费用
-
-3. **全书评测**
-   - 固定测试项目
-   - 量化：矛盾数、重复率、伏笔回收率、每章耗时/成本
-   - 用于 prompt 迭代，而不是凭感觉调
+2. **导演流水线增强（按需）**
+   - 多章批量排队（卷级导演）
+   - 审稿问题自动生成「建议替换」草稿，但仍由作者确认
+   - 任务通知与失败重试策略
 
 ## 九、验证与运行注意
 
@@ -239,7 +276,10 @@ src/components/workspace/工作区 / 正史 / 大纲 / 全书体检
 - 类型：`npm run typecheck`
 - OpenCode Go 接入已用真实模型验证
 - 全书体检 / 章节审稿 / 提取 / 提交 / 批注转换均已实测
-- 全书体检较慢（1–3 分钟），使用 16384 max tokens
+- 导演「只审稿」与「完整导演」均已用真实模型实测：后台执行、暂停 / 继续、步骤输出、token / 费用记录、审稿转批注均正常
+- 审稿关闭 thinking 后实测约 3–6 秒完成；未关闭时曾出现 16384 推理 token 占满、正文为空
+- 全书体检较慢（1–3 分钟），使用 16384 max tokens；开启 thinking 时更慢
+- 导演单章完整流程约 40–90 秒，取决于模型与章节长度
 - 不要把项目公开部署：API 路由无鉴权，Key 明文存在本机 SQLite
 
 ## 十、如果新开对话

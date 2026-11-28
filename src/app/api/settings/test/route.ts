@@ -8,6 +8,7 @@ export async function POST(req: Request) {
     const body = await readBody(req);
     const saved = getAIConfig();
     const config: AIConfig = {
+      ...saved,
       provider: str(body.provider, saved.provider),
       baseURL: str(body.baseURL, saved.baseURL).trim(),
       model: str(body.model, saved.model).trim(),

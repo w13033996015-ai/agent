@@ -13,6 +13,55 @@ export class AIError extends Error {
   }
 }
 
+export type AIUsage = {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cost: number;
+};
+
+export type AICallResult = {
+  text: string;
+  usage: AIUsage;
+  durationMs: number;
+};
+
+const EMPTY_USAGE: AIUsage = {
+  promptTokens: 0,
+  completionTokens: 0,
+  totalTokens: 0,
+  cost: 0,
+};
+
+function tokenCount(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+function dollarAmount(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function readUsage(data: unknown): AIUsage {
+  const usage = (data as { usage?: Record<string, unknown> } | null)?.usage;
+  if (!usage) return { ...EMPTY_USAGE };
+  const promptTokens = tokenCount(usage.prompt_tokens ?? usage.input_tokens);
+  const completionTokens = tokenCount(
+    usage.completion_tokens ?? usage.output_tokens
+  );
+  const totalTokens =
+    tokenCount(usage.total_tokens) || promptTokens + completionTokens;
+  const opencode = usage.opencode as
+    | { list_cost?: unknown; allowance?: unknown }
+    | undefined;
+  const cost =
+    dollarAmount(usage.cost) ||
+    dollarAmount(usage.total_cost) ||
+    dollarAmount(opencode?.list_cost);
+  return { promptTokens, completionTokens, totalTokens, cost };
+}
+
 export function chatEndpoint(baseURL: string): string {
   const base = (baseURL || "").trim().replace(/\/+$/, "");
   if (!base) {
@@ -42,7 +91,11 @@ type FetchOptions = {
   temperature?: number;
   maxTokens?: number;
   sessionId?: string;
+  signal?: AbortSignal;
+  disableThinking?: boolean;
 };
+
+const DEFAULT_CALL_TIMEOUT_MS = 8 * 60 * 1000;
 
 async function buildUpstreamError(res: Response): Promise<AIError> {
   let detail = "";
@@ -92,13 +145,17 @@ function requestBody(
     max_tokens: opts.maxTokens ?? config.maxTokens,
     stream: Boolean(opts.stream),
   };
-  // DeepSeek / OpenCode Go 的 DeepSeek 模型支持 JSON 模式，能显著提升结构化输出成功率
+  // DeepSeek / OpenCode Go 支持 JSON 模式，能显著提升结构化输出成功率
   if (
     opts.json &&
-    (config.provider === "deepseek" ||
-      (config.provider === "opencode-go" && /deepseek/i.test(config.model)))
+    (config.provider === "deepseek" || config.provider === "opencode-go")
   ) {
     body.response_format = { type: "json_object" };
+  }
+  // OpenCode Go 的推理模型在结构化审稿任务上可能把输出预算全部耗在 reasoning 上，
+  // 导致 finish_reason=length 且正文为空。审稿类调用可显式关闭 thinking。
+  if (opts.disableThinking && isOpenCodeGateway(config)) {
+    body.thinking = { type: "disabled" };
   }
   return body;
 }
@@ -129,8 +186,10 @@ async function createFetch(
       method: "POST",
       headers,
       body: JSON.stringify(requestBody(config, messages, opts)),
+      signal: opts.signal,
     });
-  } catch {
+  } catch (error) {
+    if (opts.signal?.aborted) throw error;
     throw new AIError(
       "无法连接模型接口，请检查网络、Base URL 是否正确。",
       502
@@ -164,41 +223,88 @@ export async function chatOnce(
     sessionId?: string;
   } = {}
 ): Promise<string> {
-  const res = await createFetch(config, messages, opts);
-  let json: unknown;
+  const result = await chatOnceDetailed(config, messages, opts);
+  return result.text;
+}
+
+export async function chatOnceDetailed(
+  config: AIConfig,
+  messages: ChatMessage[],
+  opts: {
+    json?: boolean;
+    temperature?: number;
+    maxTokens?: number;
+    sessionId?: string;
+    timeoutMs?: number;
+    disableThinking?: boolean;
+  } = {}
+): Promise<AICallResult> {
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    opts.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS
+  );
   try {
-    json = await res.json();
-  } catch {
-    throw new AIError("模型返回了无法解析的内容，请重试。", 502);
-  }
-  const data = json as {
-    choices?: Array<{
-      finish_reason?: string;
-      message?: { content?: string; reasoning_content?: string };
-    }>;
-  };
-  const choice = data.choices?.[0];
-  const content = choice?.message?.content;
-  if (!content) {
-    const hasReasoning = Boolean(choice?.message?.reasoning_content);
-    console.warn("[ai] empty response", {
-      finishReason: choice?.finish_reason,
-      hasReasoning,
-      choices: data.choices?.length ?? 0,
+    const res = await createFetch(config, messages, {
+      ...opts,
+      signal: controller.signal,
     });
-    const detail = choice?.finish_reason
-      ? `（finish_reason: ${choice.finish_reason}${
-          hasReasoning ? "，只有推理内容" : ""
-        }）`
-      : hasReasoning
-        ? "（模型只返回了推理内容）"
-        : "";
-    throw new AIError(
-      `模型没有返回内容${detail}，请重试或更换模型。`,
-      502
-    );
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      if (controller.signal.aborted) {
+        throw new AIError(
+          "模型请求超时，任务已停止。可稍后重试，或在设置中换用更快的审稿模型。",
+          504
+        );
+      }
+      throw new AIError("模型返回了无法解析的内容，请重试。", 502);
+    }
+    const data = json as {
+      choices?: Array<{
+        finish_reason?: string;
+        message?: { content?: string; reasoning_content?: string };
+      }>;
+    };
+    const choice = data.choices?.[0];
+    const content = choice?.message?.content;
+    if (!content) {
+      const hasReasoning = Boolean(choice?.message?.reasoning_content);
+      console.warn("[ai] empty response", {
+        finishReason: choice?.finish_reason,
+        hasReasoning,
+        choices: data.choices?.length ?? 0,
+      });
+      const detail = choice?.finish_reason
+        ? `（finish_reason: ${choice.finish_reason}${
+            hasReasoning ? "，只有推理内容" : ""
+          }）`
+        : hasReasoning
+          ? "（模型只返回了推理内容）"
+          : "";
+      throw new AIError(
+        `模型没有返回内容${detail}，请重试或更换模型。`,
+        502
+      );
+    }
+    return {
+      text: content.trim(),
+      usage: readUsage(data),
+      durationMs: Date.now() - startedAt,
+    };
+  } catch (error) {
+    if (controller.signal.aborted && error instanceof Error && error.name === "AbortError") {
+      throw new AIError(
+        "模型请求超时，任务已停止。可稍后重试，或在设置中换用更快的审稿模型。",
+        504
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
-  return content.trim();
 }
 
 export async function streamChat(
