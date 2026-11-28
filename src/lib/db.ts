@@ -28,7 +28,8 @@ function initDb(db: Database.Database) {
       style TEXT NOT NULL DEFAULT '',
       synopsis TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS entries (
@@ -111,6 +112,14 @@ function initDb(db: Database.Database) {
   if (!chapterCols.some((column) => column.name === "recap")) {
     db.exec("ALTER TABLE chapters ADD COLUMN recap TEXT NOT NULL DEFAULT ''");
   }
+
+  // 轻量迁移：作品回收站（软删除）
+  const projectCols = db
+    .prepare("PRAGMA table_info(projects)")
+    .all() as Array<{ name: string }>;
+  if (!projectCols.some((column) => column.name === "deleted_at")) {
+    db.exec("ALTER TABLE projects ADD COLUMN deleted_at TEXT");
+  }
 }
 
 export function getDb(): Database.Database {
@@ -156,16 +165,40 @@ export function listProjects(): ProjectStats[] {
         COALESCE(SUM(CASE WHEN c.status = 'done' THEN 1 ELSE 0 END), 0) AS doneCount
        FROM projects p
        LEFT JOIN chapters c ON c.project_id = p.id
+       WHERE p.deleted_at IS NULL
        GROUP BY p.id
        ORDER BY p.updated_at DESC`
     )
     .all() as ProjectStats[];
 }
 
+export function listDeletedProjects(): ProjectStats[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT p.*,
+        COUNT(c.id) AS chapterCount,
+        COALESCE(SUM(c.word_count), 0) AS wordCount,
+        COALESCE(SUM(CASE WHEN c.status = 'done' THEN 1 ELSE 0 END), 0) AS doneCount
+       FROM projects p
+       LEFT JOIN chapters c ON c.project_id = p.id
+       WHERE p.deleted_at IS NOT NULL
+       GROUP BY p.id
+       ORDER BY p.deleted_at DESC`
+    )
+    .all() as ProjectStats[];
+}
+
 export function getProject(id: string): Project | undefined {
-  return getDb().prepare("SELECT * FROM projects WHERE id = ?").get(id) as
-    | Project
-    | undefined;
+  return getDb()
+    .prepare("SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL")
+    .get(id) as Project | undefined;
+}
+
+export function getDeletedProject(id: string): Project | undefined {
+  return getDb()
+    .prepare("SELECT * FROM projects WHERE id = ? AND deleted_at IS NOT NULL")
+    .get(id) as Project | undefined;
 }
 
 export function createProject(input: {
@@ -221,8 +254,33 @@ export function updateProject(
     .run(...values);
 }
 
-export function deleteProject(id: string) {
-  getDb().prepare("DELETE FROM projects WHERE id = ?").run(id);
+export function softDeleteProject(id: string) {
+  const ts = now();
+  getDb()
+    .prepare(
+      "UPDATE projects SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
+    )
+    .run(ts, ts, id);
+}
+
+export function restoreProject(id: string) {
+  const ts = now();
+  getDb()
+    .prepare(
+      "UPDATE projects SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL"
+    )
+    .run(ts, id);
+}
+
+export function purgeProject(id: string) {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT deleted_at FROM projects WHERE id = ?")
+    .get(id) as { deleted_at: string | null } | undefined;
+  if (!row || row.deleted_at === null) {
+    throw new Error("只能永久删除回收站中的作品。");
+  }
+  db.prepare("DELETE FROM projects WHERE id = ?").run(id);
 }
 
 /* -------------------------------- entries ------------------------------- */

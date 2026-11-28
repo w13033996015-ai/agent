@@ -103,6 +103,8 @@ export function AIPanel({
   const chatAbortRef = useRef<AbortController | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const outputStickRef = useRef(true);
+  const chatStickRef = useRef(true);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -113,14 +115,16 @@ export function AIPanel({
   }, []);
 
   useEffect(() => {
-    if (outputRef.current) {
-      outputRef.current.scrollTop = outputRef.current.scrollHeight;
+    const el = outputRef.current;
+    if (el && outputStickRef.current) {
+      el.scrollTop = el.scrollHeight;
     }
   }, [output]);
 
   useEffect(() => {
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    const el = chatScrollRef.current;
+    if (el && chatStickRef.current) {
+      el.scrollTop = el.scrollHeight;
     }
   }, [messages, chatStreaming]);
 
@@ -135,6 +139,7 @@ export function AIPanel({
     setOutput("");
     setError("");
     setApplied(false);
+    outputStickRef.current = true;
 
     try {
       const result = await streamAI(
@@ -203,6 +208,7 @@ export function AIPanel({
     setChatInput("");
     setChatError("");
     setChatStreaming(true);
+    chatStickRef.current = true;
 
     const controller = new AbortController();
     chatAbortRef.current = controller;
@@ -258,6 +264,7 @@ export function AIPanel({
     setError("");
     setApplied(false);
     setInstruction("");
+    outputStickRef.current = true;
   }
 
   const outputWords = countWords(output);
@@ -493,6 +500,11 @@ export function AIPanel({
 
               <div
                 ref={outputRef}
+                onScroll={(event) => {
+                  const el = event.currentTarget;
+                  outputStickRef.current =
+                    el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+                }}
                 className={cn(
                   "min-h-0 flex-1 overflow-y-auto px-4 py-3.5",
                   streaming && "scroll-smooth"
@@ -576,6 +588,7 @@ export function AIPanel({
                 onClick={() => {
                   setMessages([]);
                   setChatError("");
+                  chatStickRef.current = true;
                 }}
                 className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-[9px] text-ink-mute hover:bg-paper-deep hover:text-ink"
               >
@@ -587,6 +600,11 @@ export function AIPanel({
 
           <div
             ref={chatScrollRef}
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              chatStickRef.current =
+                el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
             className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3"
           >
             {!messages.length ? (

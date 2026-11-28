@@ -180,6 +180,38 @@ export function ChapterEditor({
     el.style.height = `${el.scrollHeight}px`;
   }, [content, title]);
 
+  // 宽度变化（例如主滚动条出现 / 字体加载）后重新计算文本框高度，
+  // 避免文本框内部出现第二条滚动条
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+
+    const recalc = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+
+    let lastWidth = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - lastWidth) > 1) {
+        lastWidth = el.clientWidth;
+        recalc();
+      }
+    });
+    observer.observe(el);
+
+    const onResize = () => recalc();
+    window.addEventListener("resize", onResize);
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(recalc);
+    }
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+
   useEffect(() => {
     const el = document.getElementById(`chapter-link-${chapter.id}`);
     el?.scrollIntoView({ block: "nearest" });
@@ -394,7 +426,7 @@ export function ChapterEditor({
 
         <main
           ref={mainRef}
-          className="min-w-0 flex-1 overflow-y-auto bg-[#fbf7ed]"
+          className="editor-scroll min-w-0 flex-1 overflow-y-auto bg-[#fbf7ed]"
         >
           <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
             <div className="mb-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-mute">
@@ -478,7 +510,7 @@ export function ChapterEditor({
               onChange={(e) => setContent(e.target.value)}
               placeholder="从这里开始写下第一句……&#10;&#10;不知道怎么写？可以先写下人物此刻最想做的一件事。"
               spellCheck={false}
-              className="editor-textarea mt-8 min-h-[48vh] pb-20"
+              className="editor-textarea mt-8 min-h-[48vh] overflow-hidden pb-20"
             />
 
             <div className="mt-6 flex items-center justify-between border-t border-line-soft pt-4 text-[9px] text-ink-mute">

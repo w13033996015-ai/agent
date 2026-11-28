@@ -16,6 +16,7 @@ const TASKS = [
   "polish",
   "summary",
   "chat",
+  "book_chat",
   "custom",
   "outline",
   "characters",

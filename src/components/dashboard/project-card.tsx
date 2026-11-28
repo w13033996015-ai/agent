@@ -33,7 +33,7 @@ export function ProjectCard({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "删除失败");
-      toast("作品已移入虚空。");
+      toast("已移入回收站，可在书架右上角恢复。");
       setConfirmOpen(false);
       router.refresh();
     } catch (err) {
@@ -99,7 +99,7 @@ export function ProjectCard({
         <button
           onClick={() => setConfirmOpen(true)}
           title="删除作品"
-          aria-label={`删除《${project.title}》`}
+          aria-label={`移除${project.title}`}
           className="absolute right-3.5 bottom-3.5 z-10 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md bg-card/80 text-ink-mute opacity-0 backdrop-blur transition group-hover:opacity-100 hover:bg-cinnabar-wash hover:text-cinnabar"
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -111,9 +111,10 @@ export function ProjectCard({
         onClose={() => setConfirmOpen(false)}
         onConfirm={remove}
         loading={deleting}
-        title={`删除《${project.title}》？`}
-        description="作品下的所有设定、角色、章节与历史版本都会被永久删除。"
-        confirmText="永久删除"
+        title={`移除「${project.title}」？`}
+        description="作品会从书架移除，放进回收站。"
+        note="设定、角色、章节与正文都不会丢失，可在书架右上角的「回收站」中随时恢复。"
+        confirmText="移入回收站"
       />
     </>
   );

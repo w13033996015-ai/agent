@@ -10,6 +10,7 @@ export type AIStreamBody = {
     | "polish"
     | "summary"
     | "chat"
+    | "book_chat"
     | "custom";
   projectId: string;
   chapterId?: string;

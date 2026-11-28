@@ -9,9 +9,7 @@
 /build
 
 # database
-/data/*.db
-/data/*.db-*
-/data/*.sqlite
+/data/
 
 # misc
 .DS_Store

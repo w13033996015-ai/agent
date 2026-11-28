@@ -152,6 +152,9 @@
     color: rgba(154, 141, 123, 0.75);
     font-style: italic;
   }
+  .editor-scroll {
+    scrollbar-gutter: stable;
+  }
 
   .seal {
     display: inline-flex;

@@ -261,6 +261,7 @@ export function ConfirmDialog({
   onConfirm,
   title,
   description,
+  note,
   confirmText = "确认删除",
   loading,
 }: {
@@ -269,6 +270,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   title: string;
   description?: string;
+  note?: string;
   confirmText?: string;
   loading?: boolean;
 }) {
@@ -296,7 +298,7 @@ export function ConfirmDialog({
       }
     >
       <p className="text-sm leading-relaxed text-ink-soft">
-        此操作不可撤销，请确认后继续。
+        {note || "此操作不可撤销，请确认后继续。"}
       </p>
     </Modal>
   );

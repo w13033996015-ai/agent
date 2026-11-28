@@ -45,7 +45,11 @@ export function projectSystemPrompt(
     return `${base}
 
 现在处于「创作讨论」模式：你可以分析剧情、诊断问题、提出修改建议、回答作者关于设定与人物的问题。
-除非作者明确要求你写正文，否则不要直接续写小说。回答用中文，直接、具体、有条理，不必客套寒暄。`;
+除非作者明确要求你写正文，否则不要直接续写小说。回答用中文，直接、具体、有条理，不必客套寒暄。
+
+【回答格式】
+使用纯文本交流：短段落、编号或「-」列表即可。
+不要使用 Markdown 标题（#）、粗体（**）、表格、代码块或分割线，避免在聊天框中显示原始符号。`;
   }
 
   return `${base}
@@ -56,7 +60,8 @@ export function projectSystemPrompt(
 
 export function buildBookContext(
   projectId: string,
-  chapterId?: string
+  chapterId?: string,
+  options: { fullOutline?: boolean } = {}
 ): string {
   const project = getProject(projectId);
   if (!project) return "";
@@ -108,6 +113,73 @@ export function buildBookContext(
   }
 
   const volumes = listVolumes(projectId);
+  const chapters = listChapters(projectId);
+
+  if (options.fullOutline) {
+    const statusLabel: Record<string, string> = {
+      outline: "大纲",
+      drafting: "草稿",
+      done: "完稿",
+    };
+    const totalWords = chapters.reduce((sum, c) => sum + c.word_count, 0);
+    const doneCount = chapters.filter((c) => c.status === "done").length;
+    const memoryCount = chapters.filter((c) => c.recap?.trim()).length;
+
+    parts.push(
+      `【全书进度】\n共 ${volumes.length} 卷 · ${chapters.length} 章 · 已完稿 ${doneCount} 章 · 正文约 ${totalWords} 字 · 已沉淀前情记忆 ${memoryCount} 章。\n下面包含已经规划和尚未写作的章节，可用于全书层面的结构、节奏、人物弧光与伏笔讨论。`
+    );
+
+    if (chapters.length) {
+      let budget = 16000;
+      const lines: string[] = [];
+      const renderChapter = (chapter: (typeof chapters)[number]) => {
+        if (budget <= 0) return;
+        const summary = chapter.summary
+          ? clip(chapter.summary, 200)
+          : "暂无大纲";
+        const recap =
+          chapter.recap?.trim() && chapter.word_count > 0
+            ? `\n  已写内容：${clip(chapter.recap, 140)}`
+            : "";
+        const line = `- ${chapter.title}【${
+          statusLabel[chapter.status] || chapter.status
+        }】${summary}${recap}`;
+        budget -= line.length;
+        lines.push(line);
+      };
+
+      volumes.forEach((volume, index) => {
+        lines.push(
+          `\n■ 第${index + 1}卷 · ${volume.title}${
+            volume.summary ? `：${clip(volume.summary, 200)}` : ""
+          }`
+        );
+        budget -= 200;
+        const list = chapters.filter((c) => c.volume_id === volume.id);
+        if (list.length) list.forEach(renderChapter);
+        else lines.push("- （本卷暂无章节）");
+      });
+
+      const unassigned = chapters.filter(
+        (c) => !volumes.some((v) => v.id === c.volume_id)
+      );
+      if (unassigned.length) {
+        lines.push("\n■ 未分卷");
+        unassigned.forEach(renderChapter);
+      }
+
+      if (budget <= 0) {
+        lines.push("\n（大纲较长，后续章节已省略）");
+      }
+
+      parts.push(`【全书章节大纲】${lines.join("\n")}`);
+    } else {
+      parts.push("【全书章节大纲】\n（目前还没有章节，故事尚在构思阶段。）");
+    }
+
+    return parts.join("\n\n");
+  }
+
   if (volumes.length) {
     parts.push(
       `【分卷结构】\n${volumes
@@ -119,7 +191,6 @@ export function buildBookContext(
     );
   }
 
-  const chapters = listChapters(projectId);
   let chapter: (typeof chapters)[number] | undefined;
   if (chapterId) {
     chapter = chapters.find((c) => c.id === chapterId);
@@ -186,7 +257,10 @@ export function buildMessages(input: BuildMessagesInput): {
   if (!project) throw new Error("作品不存在");
 
   const instruction = (input.instruction || "").trim();
-  const context = buildBookContext(input.projectId, input.chapterId);
+  const isBookChat = input.task === "book_chat";
+  const context = buildBookContext(input.projectId, input.chapterId, {
+    fullOutline: isBookChat,
+  });
   const chapter = input.chapterId ? getChapter(input.chapterId) : undefined;
   const content = (input.content ?? chapter?.content ?? "").trim();
   const chapterTitle = chapter?.title || "下一章";
@@ -194,7 +268,11 @@ export function buildMessages(input: BuildMessagesInput): {
   const planner = ["outline", "characters", "world"].includes(input.task);
   const system = projectSystemPrompt(
     project,
-    input.task === "chat" ? "discuss" : planner ? "planner" : "writer"
+    input.task === "chat" || isBookChat
+      ? "discuss"
+      : planner
+        ? "planner"
+        : "writer"
   );
 
   const blocks: string[] = [context];
@@ -348,7 +426,8 @@ ${buildOutlineContext(input.projectId)}
 }`;
       break;
     }
-    case "chat": {
+    case "chat":
+    case "book_chat": {
       const history = (input.history || [])
         .filter((m) => m.role !== "system" && m.content?.trim())
         .slice(-12);

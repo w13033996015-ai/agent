@@ -1,6 +1,7 @@
 import {
-  deleteProject,
+  getProject,
   getWorkspace,
+  softDeleteProject,
   updateProject,
 } from "@/lib/db";
 import { fail, jsonError, ok, readBody, str } from "@/lib/http";
@@ -21,6 +22,7 @@ export async function GET(_req: Request, { params }: Params) {
 export async function PATCH(req: Request, { params }: Params) {
   try {
     const { id } = await params;
+    if (!getProject(id)) return fail("作品不存在。", 404);
     const body = await readBody(req);
     const patch: Record<string, string> = {};
     for (const key of ["title", "author", "genre", "style", "synopsis"]) {
@@ -39,8 +41,9 @@ export async function PATCH(req: Request, { params }: Params) {
 export async function DELETE(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
-    deleteProject(id);
-    return ok({ success: true });
+    if (!getProject(id)) return fail("作品不存在。", 404);
+    softDeleteProject(id);
+    return ok({ success: true, trashed: true });
   } catch (error) {
     return jsonError(error, "删除作品失败。");
   }

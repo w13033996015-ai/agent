@@ -1,9 +1,9 @@
 import { CreateProject } from "@/components/dashboard/create-project";
 import { ProjectCard } from "@/components/dashboard/project-card";
-import { listProjects } from "@/lib/db";
+import { TrashButton } from "@/components/dashboard/trash-button";
+import { listDeletedProjects, listProjects } from "@/lib/db";
 import { formatWords } from "@/lib/utils";
-import { BookOpen, Feather, Plus, Sparkles } from "lucide-react";
-import Link from "next/link";
+import { BookOpen, Feather, Plus } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,7 @@ export default async function HomePage({
   searchParams: Promise<{ new?: string }>;
 }) {
   const projects = listProjects();
+  const trashCount = listDeletedProjects().length;
   const params = await searchParams;
   const totalWords = projects.reduce((sum, p) => sum + p.wordCount, 0);
   const totalChapters = projects.reduce((sum, p) => sum + p.chapterCount, 0);
@@ -66,13 +67,6 @@ export default async function HomePage({
                 </button>
               }
             />
-            <Link
-              href="/settings"
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-card/60 px-4 text-sm text-ink-soft transition hover:border-[#cbbda6] hover:text-ink"
-            >
-              <Sparkles className="h-4 w-4 text-gold" />
-              先配置写作模型
-            </Link>
           </div>
 
           <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4">
@@ -131,9 +125,12 @@ export default async function HomePage({
                 : "还没有作品，从一个念头开始吧"}
             </p>
           </div>
-          <span className="hidden text-[11px] text-ink-mute sm:block">
-            每一部未完成的故事，都在等你回来
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-[11px] text-ink-mute sm:block">
+              每一部未完成的故事，都在等你回来
+            </span>
+            <TrashButton count={trashCount} />
+          </div>
         </div>
 
         {projects.length ? (

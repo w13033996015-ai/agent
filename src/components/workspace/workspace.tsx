@@ -3,6 +3,7 @@
 import { ChapterModal } from "@/components/workspace/chapter-modal";
 import { OverviewTab } from "@/components/workspace/overview";
 import { ProjectMetaModal } from "@/components/workspace/project-meta-modal";
+import { StoryConsultant } from "@/components/workspace/story-consultant";
 import { Button, Badge } from "@/components/ui";
 import { WorkspaceData } from "@/lib/types";import { formatDate, formatWords } from "@/lib/utils";
 import {
@@ -13,6 +14,7 @@ import {
   FileText,
   Pencil,
   Plus,
+  MessagesSquare,
   Settings2,
   Sparkles,
 } from "lucide-react";
@@ -56,6 +58,7 @@ export function Workspace({
   );
   const [metaOpen, setMetaOpen] = useState(false);
   const [chapterOpen, setChapterOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
   const router = useRouter();
 
   const totalWords = chapters.reduce((sum, c) => sum + c.word_count, 0);
@@ -121,6 +124,14 @@ export function Workspace({
             >
               <Pencil className="h-3.5 w-3.5" />
               编辑资料
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setStoryOpen(true)}
+            >
+              <MessagesSquare className="h-3.5 w-3.5 text-gold" />
+              AI 讨论
             </Button>
             <details className="group relative">
               <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line bg-transparent px-3 text-xs text-ink transition hover:bg-card [&::-webkit-details-marker]:hidden">
@@ -243,6 +254,14 @@ export function Workspace({
         open={metaOpen}
         onClose={() => setMetaOpen(false)}
         project={project}
+      />
+      <StoryConsultant
+        open={storyOpen}
+        onClose={() => setStoryOpen(false)}
+        projectId={project.id}
+        projectTitle={project.title}
+        hasKey={hasKey}
+        model={model}
       />
       <ChapterModal
         open={chapterOpen}
