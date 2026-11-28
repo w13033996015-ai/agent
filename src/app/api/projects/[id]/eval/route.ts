@@ -12,10 +12,12 @@ import {
   getProject,
   getUsageBreakdown,
   listAgentRuns,
-  listEvalExperiments,
+  listAllEvalExperiments,
+  listEvalBatches,
   updateAgentRun,
   updateEvalVariant,
 } from "@/lib/db";
+import { summarizePromptVersions } from "@/lib/eval-aggregate";
 import { fail, jsonError, ok, readBody, str } from "@/lib/http";
 
 type Params = { params: Promise<{ id: string }> };
@@ -27,8 +29,13 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     if (!getProject(id)) return fail("作品不存在。", 404);
+    const all = listAllEvalExperiments(id, 50);
     return ok({
-      experiments: listEvalExperiments(id, 10),
+      experiments: all
+        .filter((experiment) => !experiment.batch_id)
+        .slice(0, 10),
+      batches: listEvalBatches(id, 5),
+      promptVersions: summarizePromptVersions(all),
       usage: getUsageBreakdown(id),
     });
   } catch (error) {

@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { aggregateVariants } from "./eval-aggregate";
 import {
   AgentRun,
   AgentRunDetail,
@@ -20,11 +21,14 @@ import {
   ContinuityResult,
   DEFAULT_AI_CONFIG,
   Entry,
+  EvalBatch,
+  EvalBatchDetail,
   EvalExperiment,
   EvalExperimentDetail,
   EvalMetrics,
   EvalRatings,
   EvalVariant,
+  EvalVariantConfig,
   EvalVariantDetail,
   PlotThread,
   Project,
@@ -248,9 +252,22 @@ function initDb(db: Database.Database) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS eval_batches (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      prompt_version TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      chapter_ids TEXT NOT NULL DEFAULT '[]',
+      variant_configs TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS eval_experiments (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      batch_id TEXT REFERENCES eval_batches(id) ON DELETE CASCADE,
       chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
       name TEXT NOT NULL,
       prompt_version TEXT NOT NULL DEFAULT '',
@@ -302,6 +319,7 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_ai_usage_project ON ai_usage(project_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_eval_experiments_project ON eval_experiments(project_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_eval_variants_experiment ON eval_variants(experiment_id);
+    CREATE INDEX IF NOT EXISTS idx_eval_batches_project ON eval_batches(project_id, created_at);
   `);
 
   // 轻量迁移：为旧数据库补上前情记忆字段
@@ -344,6 +362,17 @@ function initDb(db: Database.Database) {
   if (!usageCols.some((column) => column.name === "cost")) {
     db.exec("ALTER TABLE ai_usage ADD COLUMN cost REAL NOT NULL DEFAULT 0");
   }
+
+  // 轻量迁移：多章评测集
+  const evalCols = db
+    .prepare("PRAGMA table_info(eval_experiments)")
+    .all() as Array<{ name: string }>;
+  if (!evalCols.some((column) => column.name === "batch_id")) {
+    db.exec("ALTER TABLE eval_experiments ADD COLUMN batch_id TEXT");
+  }
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_eval_experiments_batch ON eval_experiments(batch_id)"
+  );
 }
 
 export function getDb(): Database.Database {
@@ -1905,6 +1934,7 @@ export function getUsageBreakdown(projectId: string): {
 type EvalExperimentRow = {
   id: string;
   project_id: string;
+  batch_id: string | null;
   chapter_id: string | null;
   name: string;
   prompt_version: string;
@@ -1960,6 +1990,7 @@ function mapEvalExperiment(row: EvalExperimentRow): EvalExperiment {
   return {
     id: row.id,
     project_id: row.project_id,
+    batch_id: row.batch_id,
     chapter_id: row.chapter_id,
     name: row.name,
     prompt_version: row.prompt_version,
@@ -1993,6 +2024,7 @@ function mapEvalVariant(row: EvalVariantRow): EvalVariant {
 
 export function createEvalExperiment(input: {
   projectId: string;
+  batchId?: string | null;
   chapterId: string;
   name: string;
   promptVersion: string;
@@ -2012,8 +2044,8 @@ export function createEvalExperiment(input: {
   const experimentId = uid();
   const insertExperiment = db.prepare(
     `INSERT INTO eval_experiments
-      (id, project_id, chapter_id, name, prompt_version, notes, baseline_content, baseline_status, baseline_canon_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      (id, project_id, batch_id, chapter_id, name, prompt_version, notes, baseline_content, baseline_status, baseline_canon_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const insertVariant = db.prepare(
     `INSERT INTO eval_variants
@@ -2024,6 +2056,7 @@ export function createEvalExperiment(input: {
     insertExperiment.run(
       experimentId,
       input.projectId,
+      input.batchId || null,
       input.chapterId,
       input.name,
       input.promptVersion,
@@ -2237,6 +2270,148 @@ export function deleteEvalExperiment(id: string) {
       deleteAgentRun(run.id);
     }
   }
+}
+
+/* ------------------------------- eval batch ------------------------------ */
+
+type EvalBatchRow = {
+  id: string;
+  project_id: string;
+  name: string;
+  prompt_version: string;
+  notes: string;
+  chapter_ids: string;
+  variant_configs: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function jsonArray<T>(value: string): T[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function mapEvalBatch(row: EvalBatchRow): EvalBatch {
+  return {
+    id: row.id,
+    project_id: row.project_id,
+    name: row.name,
+    prompt_version: row.prompt_version,
+    notes: row.notes,
+    chapter_ids: jsonArray<string>(row.chapter_ids),
+    variant_configs: jsonArray<EvalVariantConfig>(row.variant_configs),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+export function createEvalBatch(input: {
+  projectId: string;
+  name: string;
+  promptVersion: string;
+  notes: string;
+  chapterIds: string[];
+  variantConfigs: EvalVariantConfig[];
+}): EvalBatch {
+  const id = uid();
+  const ts = now();
+  getDb()
+    .prepare(
+      `INSERT INTO eval_batches
+        (id, project_id, name, prompt_version, notes, chapter_ids, variant_configs, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      input.projectId,
+      input.name,
+      input.promptVersion,
+      input.notes,
+      JSON.stringify(input.chapterIds),
+      JSON.stringify(input.variantConfigs),
+      ts,
+      ts
+    );
+  return getEvalBatch(id)!;
+}
+
+export function getEvalBatch(id: string): EvalBatch | undefined {
+  const row = getDb()
+    .prepare("SELECT * FROM eval_batches WHERE id = ?")
+    .get(id) as EvalBatchRow | undefined;
+  return row ? mapEvalBatch(row) : undefined;
+}
+
+export function getEvalBatchDetail(
+  id: string
+): EvalBatchDetail | undefined {
+  const batch = getEvalBatch(id);
+  if (!batch) return undefined;
+  const rows = getDb()
+    .prepare(
+      "SELECT id FROM eval_experiments WHERE batch_id = ? ORDER BY created_at, rowid"
+    )
+    .all(id) as Array<{ id: string }>;
+  const experiments = rows
+    .map((row) => getEvalExperimentDetail(row.id))
+    .filter((item): item is EvalExperimentDetail => Boolean(item));
+  return {
+    ...batch,
+    experiments,
+    aggregate: aggregateVariants(experiments),
+  };
+}
+
+export function listEvalBatches(
+  projectId: string,
+  limit = 5
+): EvalBatchDetail[] {
+  const rows = getDb()
+    .prepare(
+      "SELECT id FROM eval_batches WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
+    )
+    .all(projectId, Math.min(Math.max(limit, 1), 20)) as Array<{ id: string }>;
+  return rows
+    .map((row) => getEvalBatchDetail(row.id))
+    .filter((item): item is EvalBatchDetail => Boolean(item));
+}
+
+export function deleteEvalBatch(id: string) {
+  const detail = getEvalBatchDetail(id);
+  if (!detail) return;
+  const active = detail.experiments.some((experiment) =>
+    experiment.variants.some(
+      (variant) =>
+        variant.run_status === "running" ||
+        variant.run_status === "queued" ||
+        variant.run_status === "paused"
+    )
+  );
+  if (active) {
+    throw new Error("评测集中还有方案在排队、运行或暂停，请先处理后再删除。");
+  }
+  for (const experiment of detail.experiments) {
+    deleteEvalExperiment(experiment.id);
+  }
+  getDb().prepare("DELETE FROM eval_batches WHERE id = ?").run(id);
+}
+
+export function listAllEvalExperiments(
+  projectId: string,
+  limit = 50
+): EvalExperimentDetail[] {
+  const rows = getDb()
+    .prepare(
+      "SELECT id FROM eval_experiments WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
+    )
+    .all(projectId, Math.min(Math.max(limit, 1), 100)) as Array<{ id: string }>;
+  return rows
+    .map((row) => getEvalExperimentDetail(row.id))
+    .filter((item): item is EvalExperimentDetail => Boolean(item));
 }
 
 /* ------------------------------- settings ------------------------------- */

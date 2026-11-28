@@ -373,6 +373,9 @@ export type EvalMetrics = {
   durationMs: number;
   model: string;
   reviewModel: string;
+  openThreads?: number;
+  threadHits?: number;
+  threadCoverage?: number;
 };
 
 export type EvalRatings = {
@@ -410,6 +413,7 @@ export type EvalVariantDetail = EvalVariant & {
 export type EvalExperiment = {
   id: string;
   project_id: string;
+  batch_id: string | null;
   chapter_id: string | null;
   name: string;
   prompt_version: string;
@@ -425,6 +429,68 @@ export type EvalExperiment = {
 export type EvalExperimentDetail = EvalExperiment & {
   baseline_words: number;
   variants: EvalVariantDetail[];
+};
+
+export type EvalVariantConfig = {
+  label: string;
+  model: string;
+  reviewModel: string;
+  reviewThinking: boolean;
+};
+
+export type EvalBatch = {
+  id: string;
+  project_id: string;
+  name: string;
+  prompt_version: string;
+  notes: string;
+  chapter_ids: string[];
+  variant_configs: EvalVariantConfig[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type EvalBatchDetail = EvalBatch & {
+  experiments: EvalExperimentDetail[];
+  aggregate: EvalVariantAggregate[];
+};
+
+export type EvalVariantAggregate = {
+  label: string;
+  model: string;
+  review_model: string;
+  review_thinking: boolean;
+  chapters: number;
+  completed: number;
+  wordCount: number;
+  issues: number;
+  blocking: number;
+  warning: number;
+  info: number;
+  avgRepeatedSentence: number;
+  avgRepeated4Gram: number;
+  avgThreadCoverage: number;
+  promptTokens: number;
+  completionTokens: number;
+  cost: number;
+  avgDurationMs: number;
+  avgRating: number | null;
+  ratingsCount: number;
+};
+
+export type PromptVersionSummary = {
+  prompt_version: string;
+  experiments: number;
+  variants: number;
+  completed: number;
+  avgIssuesPer1000: number;
+  avgRepeatedSentence: number;
+  avgRepeated4Gram: number;
+  avgThreadCoverage: number;
+  totalCost: number;
+  avgDurationMs: number;
+  avgRating: number | null;
+  ratingsCount: number;
 };
 
 export type UsageBreakdownRow = {

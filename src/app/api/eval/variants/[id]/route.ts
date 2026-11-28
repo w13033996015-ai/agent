@@ -10,6 +10,7 @@ type Params = { params: Promise<{ id: string }> };
 const RATING_KEYS = ["overall", "continuity", "prose", "foreshadow"] as const;
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function PATCH(req: Request, { params }: Params) {
   try {

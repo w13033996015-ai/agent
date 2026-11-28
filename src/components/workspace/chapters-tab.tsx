@@ -1,6 +1,7 @@
 "use client";
 
 import { StatusBadge } from "@/components/workspace/shared";
+import { RelativeTime } from "@/components/relative-time";
 import { EmptyState } from "@/components/ui";
 import {
   CHAPTER_STATUS_LABEL,
@@ -8,7 +9,7 @@ import {
   ChapterStatus,
   WorkspaceData,
 } from "@/lib/types";
-import { cn, formatDate, formatWords } from "@/lib/utils";
+import { cn, formatWords } from "@/lib/utils";
 import { ArrowUpRight, BookOpen, Feather } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -202,7 +203,7 @@ function ChapterItem({
             {chapter.summary || "暂无大纲"}
           </p>
           <p className="mt-0.5 text-[9px] text-ink-mute">
-            {formatDate(chapter.updated_at)}更新
+            <RelativeTime iso={chapter.updated_at} suffix="更新" />
           </p>
         </div>
         <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[10px] text-ink-mute transition group-hover:bg-cinnabar-wash group-hover:text-cinnabar">

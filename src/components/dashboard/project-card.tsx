@@ -1,8 +1,9 @@
 "use client";
 
 import { ConfirmDialog } from "@/components/ui";
+import { RelativeTime } from "@/components/relative-time";
 import { useToast } from "@/components/ui/toast";
-import { formatDate, formatWords } from "@/lib/utils";
+import { formatWords } from "@/lib/utils";
 import { ProjectStats } from "@/lib/types";
 import { ArrowUpRight, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -60,7 +61,7 @@ export function ProjectCard({
               {project.genre || "未定类型"}
             </span>
             <span className="text-[10px] text-ink-mute">
-              {formatDate(project.updated_at)}更新
+              <RelativeTime iso={project.updated_at} suffix="更新" />
             </span>
           </div>
 

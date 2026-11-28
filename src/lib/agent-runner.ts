@@ -27,6 +27,7 @@ import {
   getReviewConfig,
   hasQueuedAgentRuns,
   listAgentSteps,
+  listPlotThreads,
   recordAiUsage,
   recoverInterruptedAgentRuns,
   restoreChapterSnapshot,
@@ -300,6 +301,9 @@ async function runCollect(run: AgentRun): Promise<StepResult> {
     cost: steps.reduce((sum, step) => sum + step.cost, 0),
     model: writeStep?.model || "",
     reviewModel: reviewStep?.model || "",
+    threads: listPlotThreads(run.project_id)
+      .filter((thread) => thread.status !== "resolved")
+      .map((thread) => thread.name),
   });
 
   updateEvalVariant(variantId, {

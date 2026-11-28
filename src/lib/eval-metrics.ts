@@ -18,6 +18,7 @@ export function computeEvalMetrics(input: {
   cost?: number;
   model?: string;
   reviewModel?: string;
+  threads?: string[];
 }): EvalMetrics {
   const content = input.content || "";
   const wordCount = content.replace(/\s/g, "").length;
@@ -47,6 +48,11 @@ export function computeEvalMetrics(input: {
   const warning = issues.filter((issue) => issue.severity === "warning").length;
   const info = issues.filter((issue) => issue.severity === "info").length;
 
+  const threads = (input.threads || [])
+    .map((thread) => thread.trim())
+    .filter((thread) => thread.length >= 2);
+  const threadHits = threads.filter((thread) => content.includes(thread)).length;
+
   return {
     wordCount,
     issues: issues.length,
@@ -62,5 +68,8 @@ export function computeEvalMetrics(input: {
     durationMs: Math.max(0, Math.round(input.durationMs || 0)),
     model: input.model || "",
     reviewModel: input.reviewModel || "",
+    openThreads: threads.length,
+    threadHits,
+    threadCoverage: ratio(threadHits, threads.length),
   };
 }

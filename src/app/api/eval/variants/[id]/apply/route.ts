@@ -11,6 +11,7 @@ import { fail, jsonError, ok } from "@/lib/http";
 type Params = { params: Promise<{ id: string }> };
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(_req: Request, { params }: Params) {
   try {

@@ -5,7 +5,7 @@ import { OverviewTab } from "@/components/workspace/overview";
 import { ProjectMetaModal } from "@/components/workspace/project-meta-modal";
 import { StoryConsultant } from "@/components/workspace/story-consultant";
 import { Button, Badge } from "@/components/ui";
-import { WorkspaceData } from "@/lib/types";import { formatDate, formatWords } from "@/lib/utils";
+import { WorkspaceData } from "@/lib/types";import { formatWords } from "@/lib/utils";
 import {
   BookOpen,
   ChevronLeft,
@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RelativeTime } from "@/components/relative-time";
 import { EntriesTab } from "./entries-tab";
 import { CharactersTab } from "./characters-tab";
 import { OutlineTab } from "./outline-tab";
@@ -112,7 +113,7 @@ export function Workspace({
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Badge tone="red">{project.genre || "未定类型"}</Badge>
               <span className="text-[10px] text-ink-mute">
-                {formatDate(project.updated_at)}更新
+                <RelativeTime iso={project.updated_at} suffix="更新" />
               </span>
               {project.author ? (
                 <span className="text-[10px] text-ink-mute">

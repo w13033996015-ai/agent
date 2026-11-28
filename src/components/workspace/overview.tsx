@@ -1,9 +1,10 @@
 "use client";
 
 import { Metric, SectionTitle } from "@/components/workspace/shared";
+import { RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui";
 import { CHAPTER_STATUS_LABEL, WorkspaceData } from "@/lib/types";
-import { formatDate, formatWords } from "@/lib/utils";
+import { formatWords } from "@/lib/utils";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -198,7 +199,7 @@ export function OverviewTab({
                       {CHAPTER_STATUS_LABEL[nextChapter.status]} ·{" "}
                       {formatWords(nextChapter.word_count)} 字
                     </span>
-                    <span>{formatDate(nextChapter.updated_at)}更新</span>
+                    <span><RelativeTime iso={nextChapter.updated_at} suffix="更新" /></span>
                   </div>
                 ) : null}
               </div>
@@ -313,7 +314,7 @@ export function OverviewTab({
                         </span>
                         <span className="block text-[10px] text-ink-mute">
                           {formatWords(chapter.word_count)} 字 ·{" "}
-                          {formatDate(chapter.updated_at)}
+                          <RelativeTime iso={chapter.updated_at} />
                         </span>
                       </span>
                       <ArrowUpRight className="h-3 w-3 shrink-0 text-ink-mute/40 transition group-hover:text-cinnabar" />
