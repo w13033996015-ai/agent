@@ -25,11 +25,13 @@ import { EntriesTab } from "./entries-tab";
 import { CharactersTab } from "./characters-tab";
 import { OutlineTab } from "./outline-tab";
 import { ChaptersTab } from "./chapters-tab";
+import { CanonTab } from "./canon-tab";
 
 export type WorkspaceTab =
   | "overview"
   | "entries"
   | "characters"
+  | "canon"
   | "outline"
   | "chapters";
 
@@ -37,6 +39,7 @@ const TABS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "概览" },
   { id: "entries", label: "设定" },
   { id: "characters", label: "角色" },
+  { id: "canon", label: "正史" },
   { id: "outline", label: "大纲" },
   { id: "chapters", label: "章节" },
 ];
@@ -68,6 +71,7 @@ export function Workspace({
     overview: null,
     entries: entries.length,
     characters: characters.length,
+    canon: null,
     outline: chapters.length,
     chapters: chapters.length,
   };
@@ -235,6 +239,15 @@ export function Workspace({
               data={data}
               hasKey={hasKey}
               onChanged={() => router.refresh()}
+            />
+          ) : null}
+          {tab === "canon" ? (
+            <CanonTab
+              projectId={project.id}
+              projectTitle={project.title}
+              chapters={chapters}
+              hasKey={hasKey}
+              model={model}
             />
           ) : null}
           {tab === "outline" ? (

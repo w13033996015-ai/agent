@@ -65,6 +65,7 @@ export type Chapter = {
   status: ChapterStatus;
   sort_order: number;
   word_count: number;
+  canon_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -126,6 +127,138 @@ export const REVISION_CATEGORIES = [
   "伏笔",
   "其他",
 ] as const;
+
+export const CANON_FACT_CATEGORIES = [
+  "世界规则",
+  "人物",
+  "地点",
+  "势力",
+  "物品",
+  "历史",
+  "其他",
+] as const;
+
+export type CanonFact = {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  category: string;
+  statement: string;
+  quote: string;
+  created_at: string;
+  updated_at: string;
+  chapter_title?: string;
+};
+
+export type CharacterState = {
+  id: string;
+  project_id: string;
+  character_id: string;
+  chapter_id: string | null;
+  location: string;
+  goal: string;
+  knowledge: string;
+  inventory: string;
+  condition: string;
+  relationships: string;
+  updated_at: string;
+  character_name?: string;
+  chapter_title?: string;
+};
+
+export type ThreadStatus = "open" | "advanced" | "resolved";
+
+export type PlotThread = {
+  id: string;
+  project_id: string;
+  name: string;
+  status: ThreadStatus;
+  introduced_chapter_id: string | null;
+  planned_payoff: string;
+  notes: string;
+  last_touched_chapter_id: string | null;
+  created_at: string;
+  updated_at: string;
+  introduced_title?: string;
+  last_touched_title?: string;
+};
+
+export type TimelineEvent = {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  title: string;
+  description: string;
+  story_time: string;
+  sort_order: number;
+  created_at: string;
+  chapter_title?: string;
+};
+
+export type CanonBundle = {
+  facts: CanonFact[];
+  characterStates: CharacterState[];
+  threads: PlotThread[];
+  timeline: TimelineEvent[];
+};
+
+export type CanonProposal = {
+  summary: string;
+  facts: Array<{
+    category: string;
+    statement: string;
+    quote: string;
+  }>;
+  characterStates: Array<{
+    characterId: string;
+    characterName: string;
+    location: string;
+    goal: string;
+    knowledge: string;
+    inventory: string;
+    condition: string;
+    relationships: string;
+  }>;
+  threads: Array<{
+    name: string;
+    status: ThreadStatus;
+    plannedPayoff: string;
+    notes: string;
+  }>;
+  timeline: Array<{
+    title: string;
+    description: string;
+    storyTime: string;
+  }>;
+};
+
+export type ContinuityIssue = {
+  severity: "blocking" | "warning" | "info";
+  category: string;
+  issue: string;
+  evidence: string;
+  suggestion: string;
+  quote: string;
+};
+
+export type ContinuityResult = {
+  summary: string;
+  issues: ContinuityIssue[];
+};
+
+export type BookAuditIssue = {
+  severity: "blocking" | "warning" | "info";
+  category: string;
+  issue: string;
+  evidence: string;
+  suggestion: string;
+  chapters: string[];
+};
+
+export type BookAuditResult = {
+  summary: string;
+  issues: BookAuditIssue[];
+};
 
 export type WorkspaceData = {
   project: Project;

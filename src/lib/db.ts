@@ -3,17 +3,21 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   AIConfig,
+  CanonFact,
+  Character,
+  CharacterState,
   Chapter,
   ChapterMeta,
   ChapterStatus,
-  Character,
   DEFAULT_AI_CONFIG,
   Entry,
+  PlotThread,
   Project,
   ProjectStats,
   Revision,
   RevisionMessage,
   RevisionTarget,
+  TimelineEvent,
   Volume,
 } from "./types";
 
@@ -82,6 +86,7 @@ function initDb(db: Database.Database) {
       status TEXT NOT NULL DEFAULT 'outline',
       sort_order INTEGER NOT NULL DEFAULT 0,
       word_count INTEGER NOT NULL DEFAULT 0,
+      canon_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -119,6 +124,63 @@ function initDb(db: Database.Database) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS canon_facts (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      category TEXT NOT NULL DEFAULT '其他',
+      statement TEXT NOT NULL,
+      quote TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS character_states (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      character_id TEXT NOT NULL UNIQUE REFERENCES characters(id) ON DELETE CASCADE,
+      chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      location TEXT NOT NULL DEFAULT '',
+      goal TEXT NOT NULL DEFAULT '',
+      knowledge TEXT NOT NULL DEFAULT '',
+      inventory TEXT NOT NULL DEFAULT '',
+      condition TEXT NOT NULL DEFAULT '',
+      relationships TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS plot_threads (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      introduced_chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      planned_payoff TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      last_touched_chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS timeline_events (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      story_time TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS book_audits (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      result TEXT NOT NULL,
+      model TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -132,6 +194,11 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_versions_chapter ON chapter_versions(chapter_id);
     CREATE INDEX IF NOT EXISTS idx_revisions_chapter ON revisions(chapter_id, target);
     CREATE INDEX IF NOT EXISTS idx_revision_messages ON revision_messages(revision_id);
+    CREATE INDEX IF NOT EXISTS idx_canon_facts_project ON canon_facts(project_id);
+    CREATE INDEX IF NOT EXISTS idx_character_states_project ON character_states(project_id);
+    CREATE INDEX IF NOT EXISTS idx_plot_threads_project ON plot_threads(project_id);
+    CREATE INDEX IF NOT EXISTS idx_timeline_project ON timeline_events(project_id);
+    CREATE INDEX IF NOT EXISTS idx_book_audits_project ON book_audits(project_id, created_at);
   `);
 
   // 轻量迁移：为旧数据库补上前情记忆字段
@@ -140,6 +207,9 @@ function initDb(db: Database.Database) {
     .all() as Array<{ name: string }>;
   if (!chapterCols.some((column) => column.name === "recap")) {
     db.exec("ALTER TABLE chapters ADD COLUMN recap TEXT NOT NULL DEFAULT ''");
+  }
+  if (!chapterCols.some((column) => column.name === "canon_at")) {
+    db.exec("ALTER TABLE chapters ADD COLUMN canon_at TEXT");
   }
 
   // 轻量迁移：作品回收站（软删除）
@@ -528,7 +598,7 @@ export function deleteVolume(id: string) {
 export function listChapters(projectId: string): ChapterMeta[] {
   return getDb()
     .prepare(
-      `SELECT id, project_id, volume_id, title, summary, recap, status, sort_order, word_count, created_at, updated_at
+      `SELECT id, project_id, volume_id, title, summary, recap, status, sort_order, word_count, canon_at, created_at, updated_at
        FROM chapters WHERE project_id = ? ORDER BY sort_order, created_at`
     )
     .all(projectId) as ChapterMeta[];
@@ -792,6 +862,357 @@ export function addRevisionMessage(
   return getDb()
     .prepare("SELECT * FROM revision_messages WHERE id = ?")
     .get(id) as RevisionMessage;
+}
+
+/* --------------------------------- canon -------------------------------- */
+
+export function listCanonFacts(projectId: string): CanonFact[] {
+  return getDb()
+    .prepare(
+      `SELECT f.*, ch.title AS chapter_title
+       FROM canon_facts f
+       LEFT JOIN chapters ch ON ch.id = f.chapter_id
+       WHERE f.project_id = ?
+       ORDER BY f.created_at DESC`
+    )
+    .all(projectId) as CanonFact[];
+}
+
+export function createCanonFact(input: {
+  projectId: string;
+  chapterId?: string | null;
+  category: string;
+  statement: string;
+  quote?: string;
+}): CanonFact {
+  const id = uid();
+  const ts = now();
+  getDb()
+    .prepare(
+      `INSERT INTO canon_facts
+        (id, project_id, chapter_id, category, statement, quote, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      input.projectId,
+      input.chapterId || null,
+      input.category,
+      input.statement,
+      input.quote || "",
+      ts,
+      ts
+    );
+  return getDb()
+    .prepare("SELECT * FROM canon_facts WHERE id = ?")
+    .get(id) as CanonFact;
+}
+
+export function updateCanonFact(
+  id: string,
+  patch: Partial<Pick<CanonFact, "category" | "statement" | "quote">>
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of ["category", "statement", "quote"] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE canon_facts SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function deleteCanonFact(id: string) {
+  getDb().prepare("DELETE FROM canon_facts WHERE id = ?").run(id);
+}
+
+export function listCharacterStates(projectId: string): CharacterState[] {
+  return getDb()
+    .prepare(
+      `SELECT s.*, c.name AS character_name, ch.title AS chapter_title
+       FROM character_states s
+       JOIN characters c ON c.id = s.character_id
+       LEFT JOIN chapters ch ON ch.id = s.chapter_id
+       WHERE s.project_id = ?
+       ORDER BY c.created_at`
+    )
+    .all(projectId) as CharacterState[];
+}
+
+export function upsertCharacterState(input: {
+  projectId: string;
+  characterId: string;
+  chapterId?: string | null;
+  location?: string;
+  goal?: string;
+  knowledge?: string;
+  inventory?: string;
+  condition?: string;
+  relationships?: string;
+}) {
+  const ts = now();
+  getDb()
+    .prepare(
+      `INSERT INTO character_states
+        (id, project_id, character_id, chapter_id, location, goal, knowledge, inventory, condition, relationships, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(character_id) DO UPDATE SET
+         project_id = excluded.project_id,
+         chapter_id = excluded.chapter_id,
+         location = excluded.location,
+         goal = excluded.goal,
+         knowledge = excluded.knowledge,
+         inventory = excluded.inventory,
+         condition = excluded.condition,
+         relationships = excluded.relationships,
+         updated_at = excluded.updated_at`
+    )
+    .run(
+      uid(),
+      input.projectId,
+      input.characterId,
+      input.chapterId || null,
+      input.location || "",
+      input.goal || "",
+      input.knowledge || "",
+      input.inventory || "",
+      input.condition || "",
+      input.relationships || "",
+      ts
+    );
+}
+
+export function updateCharacterState(
+  id: string,
+  patch: Partial<
+    Pick<
+      CharacterState,
+      | "location"
+      | "goal"
+      | "knowledge"
+      | "inventory"
+      | "condition"
+      | "relationships"
+    >
+  >
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of [
+    "location",
+    "goal",
+    "knowledge",
+    "inventory",
+    "condition",
+    "relationships",
+  ] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE character_states SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function listPlotThreads(projectId: string): PlotThread[] {
+  return getDb()
+    .prepare(
+      `SELECT t.*, i.title AS introduced_title, l.title AS last_touched_title
+       FROM plot_threads t
+       LEFT JOIN chapters i ON i.id = t.introduced_chapter_id
+       LEFT JOIN chapters l ON l.id = t.last_touched_chapter_id
+       WHERE t.project_id = ?
+       ORDER BY CASE t.status
+         WHEN 'open' THEN 0
+         WHEN 'advanced' THEN 1
+         ELSE 2
+       END, t.updated_at DESC`
+    )
+    .all(projectId) as PlotThread[];
+}
+
+export function createPlotThread(input: {
+  projectId: string;
+  name: string;
+  status?: string;
+  introducedChapterId?: string | null;
+  plannedPayoff?: string;
+  notes?: string;
+  lastTouchedChapterId?: string | null;
+}): PlotThread {
+  const id = uid();
+  const ts = now();
+  getDb()
+    .prepare(
+      `INSERT INTO plot_threads
+        (id, project_id, name, status, introduced_chapter_id, planned_payoff, notes, last_touched_chapter_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      input.projectId,
+      input.name,
+      input.status || "open",
+      input.introducedChapterId || null,
+      input.plannedPayoff || "",
+      input.notes || "",
+      input.lastTouchedChapterId || input.introducedChapterId || null,
+      ts,
+      ts
+    );
+  return getDb()
+    .prepare("SELECT * FROM plot_threads WHERE id = ?")
+    .get(id) as PlotThread;
+}
+
+export function updatePlotThread(
+  id: string,
+  patch: Partial<
+    Pick<
+      PlotThread,
+      "name" | "status" | "planned_payoff" | "notes" | "last_touched_chapter_id"
+    >
+  >
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of [
+    "name",
+    "status",
+    "planned_payoff",
+    "notes",
+    "last_touched_chapter_id",
+  ] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE plot_threads SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function deletePlotThread(id: string) {
+  getDb().prepare("DELETE FROM plot_threads WHERE id = ?").run(id);
+}
+
+export function listTimelineEvents(projectId: string): TimelineEvent[] {
+  return getDb()
+    .prepare(
+      `SELECT e.*, ch.title AS chapter_title
+       FROM timeline_events e
+       LEFT JOIN chapters ch ON ch.id = e.chapter_id
+       WHERE e.project_id = ?
+       ORDER BY e.sort_order, e.created_at`
+    )
+    .all(projectId) as TimelineEvent[];
+}
+
+export function createTimelineEvent(input: {
+  projectId: string;
+  chapterId?: string | null;
+  title: string;
+  description?: string;
+  storyTime?: string;
+  sortOrder?: number;
+}) {
+  getDb()
+    .prepare(
+      `INSERT INTO timeline_events
+        (id, project_id, chapter_id, title, description, story_time, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      uid(),
+      input.projectId,
+      input.chapterId || null,
+      input.title,
+      input.description || "",
+      input.storyTime || "",
+      input.sortOrder ?? 0,
+      now()
+    );
+}
+
+export function getCanonBundle(projectId: string) {
+  return {
+    facts: listCanonFacts(projectId),
+    characterStates: listCharacterStates(projectId),
+    threads: listPlotThreads(projectId),
+    timeline: listTimelineEvents(projectId),
+  };
+}
+
+export function markChapterCanon(chapterId: string, recap?: string) {
+  const ts = now();
+  if (recap && recap.trim()) {
+    getDb()
+      .prepare(
+        "UPDATE chapters SET recap = ?, canon_at = ?, updated_at = ? WHERE id = ?"
+      )
+      .run(recap.trim(), ts, ts, chapterId);
+  } else {
+    getDb()
+      .prepare("UPDATE chapters SET canon_at = ?, updated_at = ? WHERE id = ?")
+      .run(ts, ts, chapterId);
+  }
+}
+
+export function saveBookAudit(
+  projectId: string,
+  result: unknown,
+  model: string
+) {
+  const id = uid();
+  const ts = now();
+  getDb()
+    .prepare(
+      "INSERT INTO book_audits (id, project_id, result, model, created_at) VALUES (?, ?, ?, ?, ?)"
+    )
+    .run(id, projectId, JSON.stringify(result), model, ts);
+  return { id, created_at: ts };
+}
+
+export function getLatestBookAudit(projectId: string) {
+  const row = getDb()
+    .prepare(
+      "SELECT id, project_id, result, model, created_at FROM book_audits WHERE project_id = ? ORDER BY created_at DESC LIMIT 1"
+    )
+    .get(projectId) as
+    | {
+        id: string;
+        project_id: string;
+        result: string;
+        model: string;
+        created_at: string;
+      }
+    | undefined;
+  if (!row) return null;
+  try {
+    return {
+      id: row.id,
+      model: row.model,
+      created_at: row.created_at,
+      result: JSON.parse(row.result) as unknown,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------- settings ------------------------------- */

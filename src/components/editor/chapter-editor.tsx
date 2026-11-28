@@ -2,6 +2,7 @@
 
 import { AIPanel } from "@/components/editor/ai-panel";
 import { RevisionModal } from "@/components/editor/revision-modal";
+import { StoryDoctorModal } from "@/components/editor/story-doctor";
 import { SummaryModal } from "@/components/editor/summary-modal";
 import { VersionsModal } from "@/components/editor/versions-modal";
 import { Spinner } from "@/components/ui";
@@ -24,6 +25,7 @@ import {
   PanelLeft,
   Plus,
   ScrollText,
+  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -69,6 +71,7 @@ export function ChapterEditor({
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionCount, setRevisionCount] = useState(0);
+  const [doctorOpen, setDoctorOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
@@ -468,6 +471,14 @@ export function ChapterEditor({
           ) : null}
         </button>
         <button
+          onClick={() => setDoctorOpen(true)}
+          title="连续性审稿与正史归档"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">审稿</span>
+        </button>
+        <button
           onClick={() => setDrawer("chapters")}
           title="章节目录"
           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink lg:hidden"
@@ -742,6 +753,20 @@ export function ChapterEditor({
         onLocate={locateRevision}
         onApplySuggestion={applyRevisionSuggestion}
         onCountChange={(count) => setRevisionCount(count)}
+      />
+
+      <StoryDoctorModal
+        open={doctorOpen}
+        onClose={() => setDoctorOpen(false)}
+        chapterId={chapter.id}
+        chapterTitle={title || chapter.title}
+        chapterStatus={status}
+        chapterSummary={chapter.summary}
+        content={content}
+        hasKey={hasKey}
+        model={model}
+        onRecapSaved={setRecap}
+        onRevisionCreated={() => setRevisionCount((count) => count + 1)}
       />
     </div>
   );

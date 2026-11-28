@@ -92,8 +92,12 @@ function requestBody(
     max_tokens: opts.maxTokens ?? config.maxTokens,
     stream: Boolean(opts.stream),
   };
-  // DeepSeek 的 JSON 模式能显著提升结构化输出成功率
-  if (opts.json && config.provider === "deepseek") {
+  // DeepSeek / OpenCode Go 的 DeepSeek 模型支持 JSON 模式，能显著提升结构化输出成功率
+  if (
+    opts.json &&
+    (config.provider === "deepseek" ||
+      (config.provider === "opencode-go" && /deepseek/i.test(config.model)))
+  ) {
     body.response_format = { type: "json_object" };
   }
   return body;
@@ -168,11 +172,31 @@ export async function chatOnce(
     throw new AIError("模型返回了无法解析的内容，请重试。", 502);
   }
   const data = json as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{
+      finish_reason?: string;
+      message?: { content?: string; reasoning_content?: string };
+    }>;
   };
-  const content = data.choices?.[0]?.message?.content;
+  const choice = data.choices?.[0];
+  const content = choice?.message?.content;
   if (!content) {
-    throw new AIError("模型没有返回内容，请重试或更换模型。", 502);
+    const hasReasoning = Boolean(choice?.message?.reasoning_content);
+    console.warn("[ai] empty response", {
+      finishReason: choice?.finish_reason,
+      hasReasoning,
+      choices: data.choices?.length ?? 0,
+    });
+    const detail = choice?.finish_reason
+      ? `（finish_reason: ${choice.finish_reason}${
+          hasReasoning ? "，只有推理内容" : ""
+        }）`
+      : hasReasoning
+        ? "（模型只返回了推理内容）"
+        : "";
+    throw new AIError(
+      `模型没有返回内容${detail}，请重试或更换模型。`,
+      502
+    );
   }
   return content.trim();
 }
@@ -256,11 +280,13 @@ export function extractJson<T = unknown>(text: string): T {
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start === -1 || end === -1 || end <= start) {
+    console.warn("[ai] non-json response preview", cleaned.slice(0, 400));
     throw new AIError("模型没有返回有效的 JSON，请重试或换用更稳定的模型。", 502);
   }
   try {
     return JSON.parse(cleaned.slice(start, end + 1)) as T;
   } catch {
+    console.warn("[ai] invalid json response preview", cleaned.slice(0, 400));
     throw new AIError("模型返回的 JSON 格式有误，请重试。", 502);
   }
 }

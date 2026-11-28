@@ -3,10 +3,14 @@ import {
   getChapter,
   getProject,
   getRevision,
+  listCanonFacts,
   listChapters,
+  listCharacterStates,
   listCharacters,
   listEntries,
+  listPlotThreads,
   listRevisionMessages,
+  listTimelineEvents,
   listVolumes,
 } from "./db";
 import { Project } from "./types";
@@ -116,6 +120,98 @@ export function buildBookContext(
 
   const volumes = listVolumes(projectId);
   const chapters = listChapters(projectId);
+
+  const facts = listCanonFacts(projectId);
+  if (facts.length) {
+    let budget = 5000;
+    const lines: string[] = [];
+    for (const fact of facts) {
+      if (budget <= 0) break;
+      const line = `- 【${fact.category}】${fact.statement}${
+        fact.chapter_title ? `（来源：${fact.chapter_title}）` : ""
+      }`;
+      budget -= line.length;
+      lines.push(line);
+    }
+    parts.push(
+      `【正史事实】\n以下内容已经作者确认，是当前作品的正史：\n${lines.join("\n")}`
+    );
+  }
+
+  const states = listCharacterStates(projectId);
+  if (states.length) {
+    let budget = 3500;
+    const lines: string[] = [];
+    for (const state of states) {
+      if (budget <= 0) break;
+      const fields = [
+        state.location && `所在：${clip(state.location, 80)}`,
+        state.goal && `目标：${clip(state.goal, 100)}`,
+        state.knowledge && `已知：${clip(state.knowledge, 160)}`,
+        state.inventory && `持有：${clip(state.inventory, 100)}`,
+        state.condition && `状态：${clip(state.condition, 100)}`,
+        state.relationships && `关系：${clip(state.relationships, 100)}`,
+      ]
+        .filter(Boolean)
+        .join("；");
+      const line = `- ${state.character_name || "角色"}：${fields}${
+        state.chapter_title ? `（更新于：${state.chapter_title}）` : ""
+      }`;
+      budget -= line.length;
+      lines.push(line);
+    }
+    parts.push(`【人物当前状态】\n${lines.join("\n")}`);
+  }
+
+  const threads = listPlotThreads(projectId).filter(
+    (thread) => thread.status !== "resolved"
+  );
+  if (threads.length) {
+    let budget = 3000;
+    const lines: string[] = [];
+    const statusLabel: Record<string, string> = {
+      open: "未回收",
+      advanced: "推进中",
+      resolved: "已回收",
+    };
+    for (const thread of threads) {
+      if (budget <= 0) break;
+      const line = `- ${thread.name}【${
+        statusLabel[thread.status] || thread.status
+      }】${clip(thread.notes, 180)}${
+        thread.planned_payoff
+          ? `；计划回收：${clip(thread.planned_payoff, 160)}`
+          : ""
+      }${
+        thread.last_touched_title
+          ? `；最近触及：${thread.last_touched_title}`
+          : ""
+      }`;
+      budget -= line.length;
+      lines.push(line);
+    }
+    parts.push(`【未回收剧情线】\n${lines.join("\n")}`);
+  }
+
+  const timeline = listTimelineEvents(projectId).slice(-12);
+  if (timeline.length) {
+    parts.push(
+      `【时间线】\n${timeline
+        .map(
+          (event) =>
+            `- ${
+              event.story_time ? `${event.story_time} · ` : ""
+            }${event.title}${
+              event.chapter_title ? `（${event.chapter_title}）` : ""
+            }${
+              event.description
+                ? `：${clip(event.description, 120)}`
+                : ""
+            }`
+        )
+        .join("\n")}`
+    );
+  }
 
   if (options.fullOutline) {
     const statusLabel: Record<string, string> = {
@@ -376,6 +472,117 @@ export function buildRevisionSuggestionMessages(input: {
   };
 }
 
+export function buildCanonExtractionMessages(input: {
+  projectId: string;
+  chapterId: string;
+  content?: string;
+}): { messages: ChatMessage[]; system: string } {
+  const project = getProject(input.projectId);
+  const chapter = getChapter(input.chapterId);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const context = buildBookContext(input.projectId, input.chapterId);
+  const content = (input.content || chapter.content || "").trim();
+  const system = `${projectSystemPrompt(project, "planner")}
+
+你现在的身份是长篇小说的「记忆管理员」。你的任务是从本章中提取可以写入正史库的结构化信息，供后续章节保持连续性。
+规则：
+- 只提取本章正文中明确发生、明确揭示或明确改变的内容，不推断、不补写。
+- 区分「事实」和「角色猜测」；角色误以为的事情不能写成正史。
+- 每条 fact 尽量附上一句本章原文作为 quote。
+- characterStates 只写本章结束时发生变化的角色状态；没有变化就不要写。
+- threads 记录本章新埋下、推进或回收的剧情线；没有就留空。
+- timeline 记录本章发生的关键事件。
+- summary 用 120–220 字概括本章已发生的事实。
+
+只输出一个 JSON 对象，不要输出 Markdown 或解释：
+{
+  "summary": "本章前情摘要",
+  "facts": [
+    { "category": "世界规则|人物|地点|势力|物品|历史|其他", "statement": "可写入正史的事实", "quote": "本章原文短句" }
+  ],
+  "characterStates": [
+    { "name": "角色名", "location": "所在", "goal": "当前目标", "knowledge": "已经知道的关键信息", "inventory": "持有物", "condition": "身体/心理状态", "relationships": "关系变化" }
+  ],
+  "threads": [
+    { "name": "剧情线名称", "status": "open|advanced|resolved", "plannedPayoff": "计划回收方向", "notes": "当前状态" }
+  ],
+  "timeline": [
+    { "title": "事件名", "description": "发生了什么", "storyTime": "故事内时间，可为空" }
+  ]
+}`;
+
+  const user = `【本章资料】\n${chapter.title}\n${
+    chapter.summary ? `本章大纲：${chapter.summary}\n` : ""
+  }${context ? `\n${context}\n` : ""}
+【本章正文（可能包含尚未保存的修改）】\n${clip(content, 18000) || "（本章暂无正文）"}
+
+请提取可以写入正史库的信息。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+}
+
+export function buildContinuityReviewMessages(input: {
+  projectId: string;
+  chapterId: string;
+  content?: string;
+}): { messages: ChatMessage[]; system: string } {
+  const project = getProject(input.projectId);
+  const chapter = getChapter(input.chapterId);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const context = buildBookContext(input.projectId, input.chapterId, {
+    fullOutline: true,
+  });
+  const content = (input.content || chapter.content || "").trim();
+  const system = `${projectSystemPrompt(project, "planner")}
+
+你现在的身份是长篇小说的「连续性审稿编辑」。你唯一的目标是找出本章与正史、人物当前状态、时间线、伏笔或全书大纲之间的具体矛盾。
+规则：
+- 只报告有证据的问题，不做文风、节奏或审美评价。
+- 每条问题必须说明冲突双方：本章原文 vs 哪条正史/前文/大纲。
+- 没有足够证据时宁可不报，不要编造前文。
+- quote 必须从本章正文中逐字摘取一小段（最多 100 字）；找不到合适原文就留空字符串。
+- severity：blocking=会让读者明显出戏的硬矛盾；warning=可能有问题；info=提醒。
+- 如果没有任何问题，issues 返回空数组，不要为了凑数硬找。
+
+只输出一个 JSON 对象，不要输出 Markdown 或解释：
+{
+  "summary": "80 字内的整体判断",
+  "issues": [
+    {
+      "severity": "blocking|warning|info",
+      "category": "人物|时间线|设定|情节|伏笔|其他",
+      "issue": "具体矛盾是什么",
+      "evidence": "与哪条正史/前文冲突",
+      "suggestion": "怎么改",
+      "quote": "本章原文片段"
+    }
+  ]
+}`;
+
+  const user = `【本章】\n${chapter.title}\n${
+    chapter.summary ? `本章大纲：${chapter.summary}\n` : ""
+  }\n${context ? `${context}\n` : ""}
+【本章正文（可能包含尚未保存的修改）】\n${clip(content, 20000) || "（本章暂无正文）"}
+
+请审阅本章的连续性，输出问题清单。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+}
+
 type BuildMessagesInput = {
   projectId: string;
   task: string;
@@ -600,6 +807,68 @@ ${buildOutlineContext(input.projectId)}
     messages: [
       { role: "system", content: system },
       { role: "user", content: userPrompt },
+    ],
+  };
+}
+
+export function buildBookAuditMessages(projectId: string): {
+  messages: ChatMessage[];
+  system: string;
+} {
+  const project = getProject(projectId);
+  if (!project) throw new Error("作品不存在");
+
+  const chapters = listChapters(projectId);
+  const context = buildBookContext(projectId, undefined, {
+    fullOutline: true,
+  });
+  const writtenChapters = chapters.filter((chapter) => chapter.word_count > 0);
+  const recapCount = chapters.filter((chapter) => chapter.recap?.trim()).length;
+
+  const system = `${projectSystemPrompt(project, "planner")}
+
+你现在的身份是长篇小说的「全书总审稿」。你不是在审某一章，而是在做整本书的体检。
+重点检查：
+1. 人物状态与知识矛盾：谁知道什么、谁不该知道、人物是否突然出现在不可能的位置。
+2. 时间线与行程矛盾：事件顺序、日期、旅途耗时、期限是否对不上。
+3. 世界规则、能力、物品与代价是否前后不一致。
+4. 伏笔是否埋下后长期不提、提前泄露、重复回收，或计划回收点已经错过。
+5. 已写章节与前情摘要、章节大纲、卷目标之间是否冲突。
+
+规则：
+- 只基于提供的正史、章节大纲、前情摘要和人物资料判断，不要编造未写的情节。
+- 证据不足时必须标记为 warning，并写明「需要核对什么」，不要当作硬矛盾。
+- 每条问题用章节能识别的标题标注；chapters 里只填已有章节标题。
+- 最多报告 12 条；优先 blocking，其次 warning，info 只用于提醒。
+- 不评价文采，不重写整本书。
+
+只输出一个 JSON 对象，不要输出 Markdown 或解释：
+{
+  "summary": "100 字内整体体检结论",
+  "issues": [
+    {
+      "severity": "blocking|warning|info",
+      "category": "人物|时间线|设定|情节|伏笔|其他",
+      "issue": "具体问题",
+      "evidence": "与哪几章/哪条正史冲突，引用材料",
+      "suggestion": "怎么修",
+      "chapters": ["相关章节标题"]
+    }
+  ]
+}`;
+
+  const user = `【全书概况】
+共 ${chapters.length} 章，其中 ${writtenChapters.length} 章已有正文，${recapCount} 章已有前情摘要。
+
+${context}
+
+请对整部作品做一次连续性体检。当前材料可能不完整，请只报告有依据的问题。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
     ],
   };
 }
