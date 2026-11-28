@@ -2,6 +2,7 @@
 
 import { SectionTitle } from "@/components/workspace/shared";
 import { BookAuditModal } from "@/components/workspace/book-audit";
+import { BatchArchiveModal } from "@/components/workspace/batch-archive";
 import {
   Badge,
   Button,
@@ -21,6 +22,7 @@ import {
   ThreadStatus,
 } from "@/lib/types";
 import {
+  Archive,
   Clock3,
   Database,
   GitBranch,
@@ -32,6 +34,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const THREAD_STATUS: Record<ThreadStatus, { label: string; tone: "red" | "gold" | "jade" }> = {
@@ -57,6 +60,8 @@ export function CanonTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [auditOpen, setAuditOpen] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const router = useRouter();
   const [factModal, setFactModal] = useState<{
     open: boolean;
     fact?: CanonFact;
@@ -127,6 +132,9 @@ export function CanonTab({
   ).length || 0;
   const doneChapters = chapters.filter((chapter) => chapter.status === "done");
   const archivedCount = doneChapters.filter((chapter) => chapter.canon_at).length;
+  const batchCandidates = doneChapters.filter(
+    (chapter) => !chapter.canon_at && chapter.word_count > 0
+  );
 
   return (
     <div>
@@ -164,7 +172,7 @@ export function CanonTab({
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-ink-mute">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-ink-mute">
         <span>
           已完稿 <strong className="text-ink-soft">{doneChapters.length}</strong>{" "}
           章
@@ -179,6 +187,17 @@ export function CanonTab({
           章
         </span>
         <span>建议按「章节 → 审稿 → 沉淀正史」逐步补齐。</span>
+        {batchCandidates.length ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            onClick={() => setBatchOpen(true)}
+          >
+            <Archive className="h-3.5 w-3.5 text-gold" />
+            批量归档 {batchCandidates.length} 章
+          </Button>
+        ) : null}
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -547,6 +566,17 @@ export function CanonTab({
         model={model}
         canonFactCount={data?.facts.length || 0}
         canonThreadCount={data?.threads.length || 0}
+      />
+      <BatchArchiveModal
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        chapters={chapters}
+        hasKey={hasKey}
+        model={model}
+        onFinished={() => {
+          void load();
+          router.refresh();
+        }}
       />
       <ConfirmDialog
         open={Boolean(deleteInfo)}

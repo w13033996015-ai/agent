@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: Params) {
     const text = await chatOnce(config, messages, {
       json: true,
       temperature: 0.4,
-      maxTokens: 4096,
+      maxTokens: 8192,
       sessionId: chapter.project_id,
     });
     const parsed = extractJson<{
