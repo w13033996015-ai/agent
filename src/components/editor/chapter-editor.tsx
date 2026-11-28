@@ -758,6 +758,7 @@ export function ChapterEditor({
       <StoryDoctorModal
         open={doctorOpen}
         onClose={() => setDoctorOpen(false)}
+        projectId={project.id}
         chapterId={chapter.id}
         chapterTitle={title || chapter.title}
         chapterStatus={status}

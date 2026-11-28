@@ -872,3 +872,109 @@ ${context}
     ],
   };
 }
+
+export function buildChapterImpactMessages(input: {
+  projectId: string;
+  chapterId: string;
+  content?: string;
+}): { messages: ChatMessage[]; system: string } {
+  const project = getProject(input.projectId);
+  const chapter = getChapter(input.chapterId);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const chapters = listChapters(input.projectId);
+  const index = chapters.findIndex((item) => item.id === chapter.id);
+  const later = chapters.slice(index + 1);
+  const context = buildBookContext(input.projectId, input.chapterId, {
+    fullOutline: true,
+  });
+  const content = (input.content || chapter.content || "").trim();
+
+  const facts = listCanonFacts(input.projectId).filter(
+    (fact) => fact.chapter_id === chapter.id
+  );
+  const states = listCharacterStates(input.projectId).filter(
+    (state) => state.chapter_id === chapter.id
+  );
+  const threads = listPlotThreads(input.projectId).filter(
+    (thread) =>
+      thread.introduced_chapter_id === chapter.id ||
+      thread.last_touched_chapter_id === chapter.id
+  );
+  const timeline = listTimelineEvents(input.projectId).filter(
+    (event) => event.chapter_id === chapter.id
+  );
+
+  const dependencyLines = [
+    ...facts.map((fact) => `- 事实【${fact.category}】${fact.statement}`),
+    ...states.map(
+      (state) =>
+        `- 人物状态：${state.character_name}；所在 ${
+          state.location || "?"
+        }；目标 ${state.goal || "?"}；已知 ${state.knowledge || "?"}`
+    ),
+    ...threads.map(
+      (thread) =>
+        `- 剧情线：${thread.name}【${thread.status}】${thread.notes}`
+    ),
+    ...timeline.map(
+      (event) =>
+        `- 时间线：${event.title}${
+          event.story_time ? `（${event.story_time}）` : ""
+        }`
+    ),
+  ];
+
+  const laterLines = later.map(
+    (item, laterIndex) =>
+      `${laterIndex + 1}. ${item.title}【${item.status}】${
+        item.summary ? ` 大纲：${clip(item.summary, 220)}` : ""
+      }${item.recap ? ` 前情：${clip(item.recap, 220)}` : ""}`
+  );
+
+  const system = `${projectSystemPrompt(project, "planner")}
+
+你现在的身份是「正史变更影响分析编辑」。作者刚修改了本章正文。你要判断：本章的改动可能影响哪些后续章节、人物状态、剧情线或设定。
+规则：
+- 只基于提供的本章正文、旧正史依赖、后续章节大纲/前情摘要判断，不要编造未写的情节。
+- 如果本章尚未归档正史，只能基于当前正文与后续摘要做推断，要明确说明置信度有限。
+- 影响等级：high=必须改后续；medium=很可能需要核对；low=仅提醒。
+- 只报告有具体理由的影响，不要泛泛说“可能影响人物”。
+- 不重写正文，只输出分析。
+
+只输出一个 JSON 对象：
+{
+  "summary": "100 字内说明本次改动的影响面",
+  "affected": [
+    {
+      "chapter": "后续章节标题（必须来自提供的后续章节列表）",
+      "severity": "high|medium|low",
+      "reason": "为什么受影响，指向具体设定/人物/事件"
+    }
+  ]
+}`;
+
+  const user = `【本章】\n${chapter.title}\n${
+    chapter.summary ? `本章大纲：${chapter.summary}\n` : ""
+  }
+【本章已归档的正史依赖】
+${dependencyLines.length ? dependencyLines.join("\n") : "（本章尚未归档正史）"}
+
+${context}
+
+【本章当前正文（可能刚被修改）】
+${clip(content, 18000) || "（暂无正文）"}
+
+【后续章节】
+${laterLines.length ? laterLines.join("\n") : "（本章是最后一章）"}
+
+请分析本次改动可能影响哪些后续章节。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+}

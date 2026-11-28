@@ -7,10 +7,12 @@ import {
   ChapterStatus,
   ContinuityIssue,
   ContinuityResult,
+  ImpactResult,
   REVISION_CATEGORIES,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
+  ArrowUpRight,
   CheckCircle2,
   Database,
   GitBranch,
@@ -38,6 +40,7 @@ const THREAD_LABEL: Record<string, string> = {
 export function StoryDoctorModal({
   open,
   onClose,
+  projectId,
   chapterId,
   chapterTitle,
   chapterStatus,
@@ -50,6 +53,7 @@ export function StoryDoctorModal({
 }: {
   open: boolean;
   onClose: () => void;
+  projectId: string;
   chapterId: string;
   chapterTitle: string;
   chapterStatus: ChapterStatus;
@@ -60,7 +64,7 @@ export function StoryDoctorModal({
   onRecapSaved?: (recap: string) => void;
   onRevisionCreated?: () => void;
 }) {
-  const [tab, setTab] = useState<"review" | "memory">("review");
+  const [tab, setTab] = useState<"review" | "memory" | "impact">("review");
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [reviewResult, setReviewResult] = useState<ContinuityResult | null>(
@@ -76,6 +80,9 @@ export function StoryDoctorModal({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
   const [committed, setCommitted] = useState(false);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impactError, setImpactError] = useState("");
+  const [impactResult, setImpactResult] = useState<ImpactResult | null>(null);
   const { toast } = useToast();
 
   const allKeys = useMemo(() => {
@@ -262,12 +269,40 @@ export function StoryDoctorModal({
     }
   }
 
+  async function runImpact() {
+    if (!content.trim()) {
+      setImpactError("本章还没有正文，无法分析影响。");
+      return;
+    }
+    if (!hasKey) {
+      setImpactError("请先在「设置」中配置模型。");
+      return;
+    }
+    setImpactLoading(true);
+    setImpactError("");
+    setImpactResult(null);
+    try {
+      const res = await fetch(`/api/chapters/${chapterId}/impact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "影响分析失败");
+      setImpactResult(data as ImpactResult);
+    } catch (err) {
+      setImpactError(err instanceof Error ? err.message : "影响分析失败");
+    } finally {
+      setImpactLoading(false);
+    }
+  }
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="审稿与正史"
-      description={`${chapterTitle} · 连续性检查与记忆归档`}
+      description={`${chapterTitle} · 连续性检查、影响分析与记忆归档`}
       size="xl"
       footer={
         <Button variant="ghost" size="sm" onClick={onClose}>
@@ -299,6 +334,18 @@ export function StoryDoctorModal({
         >
           <Database className="h-3.5 w-3.5" />
           沉淀正史
+        </button>
+        <button
+          onClick={() => setTab("impact")}
+          className={cn(
+            "inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md text-[11px] transition sm:flex-none sm:px-4",
+            tab === "impact"
+              ? "bg-card text-ink shadow-sm"
+              : "text-ink-mute hover:text-ink"
+          )}
+        >
+          <GitBranch className="h-3.5 w-3.5" />
+          影响分析
         </button>
         <span className="ml-auto hidden pr-2 text-[9px] text-ink-mute sm:block">
           {hasKey ? model : "未配置模型"}
@@ -436,7 +483,7 @@ export function StoryDoctorModal({
             </div>
           ) : null}
         </div>
-      ) : (
+      ) : tab === "memory" ? (
         <div>
           <div className="rounded-xl border border-line bg-card/50 p-3.5">
             <div className="flex flex-wrap items-center gap-3">
@@ -673,7 +720,166 @@ export function StoryDoctorModal({
             </div>
           ) : null}
         </div>
-      )}
+      ) : null}
+
+      {tab === "impact" ? (
+        <div>
+          <div className="rounded-xl border border-line bg-card/50 p-3.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-ink">
+                  检查这次改动会影响哪些后续章节
+                </p>
+                <p className="mt-1 text-[10px] leading-5 text-ink-mute">
+                  会对照本章旧的正史依赖、当前正文和后续章节摘要，列出需要复核的章节。
+                </p>
+              </div>
+              <Button
+                variant="seal"
+                size="sm"
+                onClick={runImpact}
+                loading={impactLoading}
+                disabled={!hasKey}
+              >
+                {!impactLoading && <GitBranch className="h-3.5 w-3.5" />}
+                分析影响
+              </Button>
+            </div>
+          </div>
+
+          {impactError ? (
+            <p className="mt-3 rounded-lg bg-cinnabar-wash px-3 py-2 text-[11px] text-cinnabar-dark">
+              {impactError}
+            </p>
+          ) : null}
+
+          {impactLoading ? (
+            <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-12">
+              <Spinner className="h-5 w-5 text-cinnabar" />
+              <p className="serif mt-3 text-sm text-ink-soft">
+                正在追踪本章修改的下游影响……
+              </p>
+              <p className="mt-1 text-[10px] text-ink-mute">
+                通常需要 30–90 秒
+              </p>
+            </div>
+          ) : null}
+
+          {impactResult ? (
+            <div className="mt-4 space-y-3">
+              <p className="rounded-lg bg-paper-deep/50 px-3 py-2 text-[10px] leading-5 text-ink-soft">
+                {impactResult.summary || "影响分析完成。"}
+              </p>
+
+              <div className="rounded-xl border border-line bg-card/40 p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-ink">
+                  <Database className="h-3.5 w-3.5" />
+                  本章已归档的正史依赖
+                  <span className="text-[9px] font-normal text-ink-mute">
+                    {impactResult.dependencies.length}
+                  </span>
+                </p>
+                {impactResult.dependencies.length ? (
+                  <ul className="space-y-1.5">
+                    {impactResult.dependencies.map((dependency, index) => (
+                      <li
+                        key={index}
+                        className="rounded-lg border border-line-soft bg-card px-2.5 py-1.5"
+                      >
+                        <div className="flex items-start gap-1.5">
+                          <Badge tone="gold">
+                            {dependency.type === "fact"
+                              ? "事实"
+                              : dependency.type === "state"
+                                ? "人物状态"
+                                : dependency.type === "thread"
+                                  ? "剧情线"
+                                  : "时间线"}
+                          </Badge>
+                          <span className="min-w-0 flex-1 text-[10px] leading-5 text-ink">
+                            {dependency.label}
+                          </span>
+                        </div>
+                        {dependency.detail ? (
+                          <p className="mt-0.5 line-clamp-2 pl-1 text-[9px] leading-4 text-ink-mute">
+                            {dependency.detail}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[10px] leading-5 text-ink-mute">
+                    本章还没有归档正史，所以只能基于当前正文和后续摘要推断影响，置信度有限。
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-line bg-card/40 p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-ink">
+                  <GitBranch className="h-3.5 w-3.5" />
+                  可能受影响的后续章节
+                  <span className="text-[9px] font-normal text-ink-mute">
+                    {impactResult.affected.length}
+                  </span>
+                </p>
+                {impactResult.affected.length ? (
+                  <div className="space-y-2">
+                    {impactResult.affected.map((item) => (
+                      <div
+                        key={item.chapter_id}
+                        className="rounded-lg border border-line bg-card px-2.5 py-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            tone={
+                              item.severity === "high"
+                                ? "red"
+                                : item.severity === "medium"
+                                  ? "gold"
+                                  : "neutral"
+                            }
+                          >
+                            {item.severity === "high"
+                              ? "高影响"
+                              : item.severity === "medium"
+                                ? "需核对"
+                                : "提醒"}
+                          </Badge>
+                          <Link
+                            href={`/project/${projectId}/chapter/${item.chapter_id}`}
+                            className="inline-flex items-center gap-0.5 text-[11px] font-medium text-ink hover:text-cinnabar"
+                          >
+                            {item.title}
+                            <ArrowUpRight className="h-3 w-3" />
+                          </Link>
+                        </div>
+                        <p className="mt-1 text-[10px] leading-5 text-ink-soft">
+                          {item.reason}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] leading-5 text-jade">
+                    没有发现需要特别复核的后续章节。
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : !impactLoading ? (
+            <div className="mt-4 rounded-xl border border-dashed border-line py-10 text-center">
+              <GitBranch className="mx-auto h-5 w-5 text-ink-mute" />
+              <p className="serif mt-3 text-sm text-ink-soft">
+                还没有分析影响
+              </p>
+              <p className="mt-1 text-[10px] text-ink-mute">
+                适合在修改关键设定、人物关系或章节结尾后运行。
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {!hasKey ? (
         <p className="mt-4 rounded-lg border border-gold/30 bg-gold-wash/55 px-3 py-2 text-[10px] text-[#6f5728]">

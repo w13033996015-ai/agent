@@ -260,6 +260,25 @@ export type BookAuditResult = {
   issues: BookAuditIssue[];
 };
 
+export type ImpactDependency = {
+  type: "fact" | "state" | "thread" | "timeline";
+  label: string;
+  detail: string;
+};
+
+export type ImpactedChapter = {
+  chapter_id: string;
+  title: string;
+  severity: "high" | "medium" | "low";
+  reason: string;
+};
+
+export type ImpactResult = {
+  summary: string;
+  dependencies: ImpactDependency[];
+  affected: ImpactedChapter[];
+};
+
 export type WorkspaceData = {
   project: Project;
   entries: Entry[];
