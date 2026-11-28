@@ -11,9 +11,11 @@ export type AIStreamBody = {
     | "summary"
     | "chat"
     | "book_chat"
+    | "revision_chat"
     | "custom";
   projectId: string;
   chapterId?: string;
+  revisionId?: string;
   content?: string;
   instruction?: string;
   history?: AIMessage[];

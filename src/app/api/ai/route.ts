@@ -5,9 +5,12 @@ import {
   safeText,
   streamChat,
 } from "@/lib/ai";
-import { getAIConfig, getChapter, getProject } from "@/lib/db";
+import { getAIConfig, getChapter, getProject, getRevision } from "@/lib/db";
 import { fail, jsonError, ok, readBody, str } from "@/lib/http";
-import { buildMessages } from "@/lib/prompts";
+import {
+  buildMessages,
+  buildRevisionMessages,
+} from "@/lib/prompts";
 import { ENTRY_CATEGORIES } from "@/lib/types";
 
 const TASKS = [
@@ -17,6 +20,7 @@ const TASKS = [
   "summary",
   "chat",
   "book_chat",
+  "revision_chat",
   "custom",
   "outline",
   "characters",
@@ -92,6 +96,7 @@ export async function POST(req: Request) {
       task?: string;
       projectId?: string;
       chapterId?: string;
+      revisionId?: string;
       content?: string;
       instruction?: string;
       chapterCount?: number;
@@ -117,6 +122,30 @@ export async function POST(req: Request) {
     const config = getAIConfig();
     if (!config.apiKey) {
       return fail("尚未配置模型，请先前往「设置」填写 API Key。", 400);
+    }
+
+    if (task === "revision_chat") {
+      const revisionId = str(body.revisionId);
+      if (!revisionId) return fail("缺少修订批注。", 400);
+      const revision = getRevision(revisionId);
+      if (!revision || revision.project_id !== projectId) {
+        return fail("修订批注不存在。", 404);
+      }
+      const { messages: revisionMessages } = buildRevisionMessages({
+        revisionId,
+        projectId,
+        content: body.content,
+      });
+      const stream = await streamChat(config, revisionMessages, {
+        sessionId: projectId,
+      });
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Accel-Buffering": "no",
+        },
+      });
     }
 
     const history = Array.isArray(body.history)

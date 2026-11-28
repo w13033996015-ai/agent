@@ -3,6 +3,7 @@
 import { ChapterModal } from "@/components/workspace/chapter-modal";
 import { GenerateOutlineModal } from "@/components/workspace/generate-outline";
 import { SectionTitle, StatusBadge } from "@/components/workspace/shared";
+import { RevisionModal } from "@/components/editor/revision-modal";
 import {
   Button,
   ConfirmDialog,
@@ -12,13 +13,16 @@ import {
 import { useToast } from "@/components/ui/toast";
 import {
   ChapterMeta,
+  Revision,
   Volume,
   WorkspaceData,
-} from "@/lib/types";import { formatWords } from "@/lib/utils";
+} from "@/lib/types";
+import { formatWords } from "@/lib/utils";
 import {
   Feather,
   Layers,
   ListTree,
+  MessageSquarePlus,
   Pencil,
   Plus,
   Sparkles,
@@ -30,10 +34,12 @@ import { useEffect, useMemo, useState } from "react";
 export function OutlineTab({
   data,
   hasKey,
+  model,
   onChanged,
 }: {
   data: WorkspaceData;
   hasKey: boolean;
+  model: string;
   onChanged: () => void;
 }) {
   const { project, volumes, chapters } = data;
@@ -49,6 +55,7 @@ export function OutlineTab({
   }>({ open: false });
   const [deleteChapter, setDeleteChapter] = useState<ChapterMeta | null>(null);
   const [deleteVolume, setDeleteVolume] = useState<Volume | null>(null);
+  const [revisionChapter, setRevisionChapter] = useState<ChapterMeta | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { toast } = useToast();
 
@@ -108,6 +115,31 @@ export function OutlineTab({
       toast(err instanceof Error ? err.message : "删除失败", "error");
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function applyOutlineSuggestion(
+    revision: Revision,
+    replacement: string
+  ) {
+    const summary = replacement.trim();
+    if (!summary) return false;
+    try {
+      const res = await fetch(`/api/chapters/${revision.chapter_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ summary }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || "应用修改失败", "error");
+        return false;
+      }
+      onChanged();
+      return true;
+    } catch {
+      toast("应用修改失败，请重试。", "error");
+      return false;
     }
   }
 
@@ -240,6 +272,7 @@ export function OutlineTab({
                       onEdit={() =>
                         setChapterModal({ open: true, chapter })
                       }
+                      onAnnotate={() => setRevisionChapter(chapter)}
                       onDelete={() => setDeleteChapter(chapter)}
                     />
                   ))}
@@ -279,6 +312,7 @@ export function OutlineTab({
                     index={indexMap.get(chapter.id) || 0}
                     projectId={project.id}
                     onEdit={() => setChapterModal({ open: true, chapter })}
+                    onAnnotate={() => setRevisionChapter(chapter)}
                     onDelete={() => setDeleteChapter(chapter)}
                   />
                 ))}
@@ -364,6 +398,21 @@ export function OutlineTab({
         description="卷内章节不会被删除，会移动到「未分卷章节」。"
         confirmText="删除这一卷"
       />
+
+      <RevisionModal
+        open={Boolean(revisionChapter)}
+        onClose={() => setRevisionChapter(null)}
+        projectId={project.id}
+        chapterId={revisionChapter?.id || ""}
+        chapterTitle={revisionChapter?.title || ""}
+        chapterStatus={revisionChapter?.status || "outline"}
+        chapterSummary={revisionChapter?.summary || ""}
+        target="outline"
+        currentContent={revisionChapter?.summary || ""}
+        hasKey={hasKey}
+        model={model}
+        onApplySuggestion={applyOutlineSuggestion}
+      />
     </div>
   );
 }
@@ -373,12 +422,14 @@ function ChapterRow({
   index,
   projectId,
   onEdit,
+  onAnnotate,
   onDelete,
 }: {
   chapter: ChapterMeta;
   index: number;
   projectId: string;
   onEdit: () => void;
+  onAnnotate: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -419,6 +470,13 @@ function ChapterRow({
           <Feather className="h-3 w-3" />
           <span className="hidden sm:inline">写作</span>
         </Link>
+        <button
+          onClick={onAnnotate}
+          title="大纲批注"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ink-mute transition hover:bg-gold-wash hover:text-[#7c622f]"
+        >
+          <MessageSquarePlus className="h-3 w-3" />
+        </button>
         <button
           onClick={onEdit}
           title="编辑章节"

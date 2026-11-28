@@ -1,6 +1,7 @@
 "use client";
 
 import { AIPanel } from "@/components/editor/ai-panel";
+import { RevisionModal } from "@/components/editor/revision-modal";
 import { SummaryModal } from "@/components/editor/summary-modal";
 import { VersionsModal } from "@/components/editor/versions-modal";
 import { Spinner } from "@/components/ui";
@@ -9,6 +10,7 @@ import {
   ChapterMeta,
   ChapterStatus,
   Project,
+  Revision,
   Volume,
 } from "@/lib/types";
 import { cn, countWords, formatWords } from "@/lib/utils";
@@ -18,6 +20,7 @@ import {
   CheckCircle2,
   Download,
   History,
+  MessageSquarePlus,
   PanelLeft,
   Plus,
   ScrollText,
@@ -64,6 +67,8 @@ export function ChapterEditor({
   const [drawer, setDrawer] = useState<"chapters" | "ai" | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [revisionCount, setRevisionCount] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
@@ -217,6 +222,26 @@ export function ChapterEditor({
     el?.scrollIntoView({ block: "nearest" });
   }, [chapter.id]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/chapters/${chapter.id}/revisions?target=content`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data)) return;
+        if (!cancelled) {
+          setRevisionCount(
+            (data as Array<{ status: string }>).filter(
+              (item) => item.status === "open"
+            ).length
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [chapter.id]);
+
   const wordCount = countWords(content);
   const index =
     chapters.findIndex((item) => item.id === chapter.id) >= 0
@@ -259,6 +284,117 @@ export function ChapterEditor({
     requestAnimationFrame(() => {
       mainRef.current?.scrollTo({ top: 0 });
     });
+  }
+
+  function getEditorSelection() {
+    const el = textareaRef.current;
+    if (!el) return null;
+    let start = el.selectionStart;
+    let end = el.selectionEnd;
+    if (start === end) {
+      const before = content.lastIndexOf("\n\n", Math.max(0, start - 1));
+      const after = content.indexOf("\n\n", end);
+      start = before === -1 ? 0 : before + 2;
+      end = after === -1 ? content.length : after;
+    }
+    const raw = content.slice(start, end);
+    const leading = raw.length - raw.trimStart().length;
+    const text = raw.trim();
+    if (!text) return null;
+    return { text, start: start + leading, end: start + leading + text.length };
+  }
+
+  function locateRevision(start: number, end: number, quote: string) {
+    const el = textareaRef.current;
+    let nextStart = start;
+    let nextEnd = end;
+    if (quote) {
+      const near = content.indexOf(quote, Math.max(0, start - 200));
+      if (near >= 0) {
+        nextStart = near;
+        nextEnd = near + quote.length;
+      } else {
+        const anywhere = content.indexOf(quote);
+        if (anywhere >= 0) {
+          nextStart = anywhere;
+          nextEnd = anywhere + quote.length;
+        }
+      }
+    }
+    nextStart = Math.max(0, Math.min(nextStart, content.length));
+    nextEnd = Math.max(nextStart, Math.min(nextEnd, content.length));
+
+    const main = mainRef.current;
+    if (main) {
+      const ratio = nextStart / Math.max(content.length, 1);
+      main.scrollTo({
+        top: Math.max(
+          0,
+          ratio * (main.scrollHeight - main.clientHeight) - 100
+        ),
+        behavior: "smooth",
+      });
+    }
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(nextStart, nextEnd);
+    });
+  }
+
+  async function applyRevisionSuggestion(
+    revision: Revision,
+    replacement: string
+  ) {
+    const trimmed = replacement.trim();
+    if (!trimmed) return false;
+    const current = latestRef.current.content;
+    let start = revision.start_offset ?? -1;
+    let end = revision.end_offset ?? -1;
+    if (
+      start < 0 ||
+      end <= start ||
+      !revision.quote ||
+      current.slice(start, end) !== revision.quote
+    ) {
+      const found = revision.quote ? current.indexOf(revision.quote) : -1;
+      if (found < 0) return false;
+      start = found;
+      end = found + revision.quote.length;
+    }
+
+    const saved = await persist(latestRef.current);
+    if (!saved) return false;
+
+    try {
+      const snapshot = await fetch(
+        `/api/chapters/${chapter.id}/versions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ note: "应用 AI 修订建议前自动备份" }),
+        }
+      );
+      if (!snapshot.ok) return false;
+    } catch {
+      return false;
+    }
+
+    setContent(current.slice(0, start) + trimmed + current.slice(end));
+    if (status === "outline") setStatus("drafting");
+    requestAnimationFrame(() => {
+      const main = mainRef.current;
+      if (main) {
+        const ratio = start / Math.max(current.length, 1);
+        main.scrollTo({
+          top: Math.max(
+            0,
+            ratio * (main.scrollHeight - main.clientHeight) - 100
+          ),
+          behavior: "smooth",
+        });
+      }
+    });
+    return true;
   }
 
   function saveBeforeNavigate() {
@@ -317,6 +453,19 @@ export function ChapterEditor({
         >
           <History className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">历史</span>
+        </button>
+        <button
+          onClick={() => setRevisionOpen(true)}
+          title="修订批注"
+          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">修订</span>
+          {revisionCount > 0 ? (
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-cinnabar-wash px-1 text-[9px] font-medium text-cinnabar-dark">
+              {revisionCount}
+            </span>
+          ) : null}
         </button>
         <button
           onClick={() => setDrawer("chapters")}
@@ -575,6 +724,24 @@ export function ChapterEditor({
         onClose={() => setVersionsOpen(false)}
         chapterId={chapter.id}
         onRestore={restoreVersion}
+      />
+
+      <RevisionModal
+        open={revisionOpen}
+        onClose={() => setRevisionOpen(false)}
+        projectId={project.id}
+        chapterId={chapter.id}
+        chapterTitle={title || chapter.title}
+        chapterStatus={status}
+        chapterSummary={chapter.summary}
+        target="content"
+        currentContent={content}
+        hasKey={hasKey}
+        model={model}
+        getSelection={getEditorSelection}
+        onLocate={locateRevision}
+        onApplySuggestion={applyRevisionSuggestion}
+        onCountChange={(count) => setRevisionCount(count)}
       />
     </div>
   );

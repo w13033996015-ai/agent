@@ -2,9 +2,11 @@ import { ChatMessage } from "./ai";
 import {
   getChapter,
   getProject,
+  getRevision,
   listChapters,
   listCharacters,
   listEntries,
+  listRevisionMessages,
   listVolumes,
 } from "./db";
 import { Project } from "./types";
@@ -237,6 +239,141 @@ export function buildOutlineContext(projectId: string): string {
         `${i + 1}. ${c.title}${c.summary ? `：${clip(c.summary, 120)}` : ""}`
     )
     .join("\n");
+}
+
+export function buildRevisionMessages(input: {
+  revisionId: string;
+  projectId: string;
+  content?: string;
+}): { messages: ChatMessage[]; system: string } {
+  const revision = getRevision(input.revisionId);
+  if (!revision || revision.project_id !== input.projectId) {
+    throw new Error("修订批注不存在");
+  }
+  const project = getProject(input.projectId);
+  const chapter = getChapter(revision.chapter_id);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const isOutline = revision.target === "outline";
+  const context = buildBookContext(project.id, chapter.id, {
+    fullOutline: isOutline,
+  });
+  const system = `${projectSystemPrompt(project, "discuss")}
+
+你正在处理作者留下的一条具体「修订批注」，不是泛泛讨论全书。
+请聚焦这一处：
+- 先确认作者想改什么；如果信息不足，先提出一两个关键问题。
+- 给出具体、可执行的修改建议；如果给出替代文本，请用「建议替换为」单独标出，方便作者复制。
+- 不要重写整章，不要给出无关的整体分析。
+- 使用纯文本，不要使用 Markdown 表格、标题或粗体符号。`;
+
+  const currentContent = (input.content || chapter.content || "").trim();
+  const focusParts = [
+    "【正在处理的修订批注】",
+    `目标：${isOutline ? "章节大纲" : "章节正文"}`,
+    `章节：${chapter.title}`,
+    revision.quote
+      ? `选中/标记的原文：\n${clip(revision.quote, 6000)}`
+      : "（这条批注没有选中具体文字，针对整章大纲）",
+    `作者批注：${revision.note}`,
+    isOutline && chapter.summary
+      ? `当前章节大纲：\n${clip(chapter.summary, 6000)}`
+      : "",
+    !isOutline && currentContent
+      ? `【当前正文（可能包含尚未保存的修改）】\n${clip(currentContent, 16000)}`
+      : "",
+  ].filter(Boolean);
+
+  const history = listRevisionMessages(revision.id)
+    .slice(-14)
+    .map((message) => ({
+      role: message.role,
+      content: message.content.slice(0, 8000),
+    }));
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      ...(context
+        ? [{ role: "system" as const, content: context }]
+        : []),
+      { role: "system", content: focusParts.join("\n\n") },
+      ...history,
+    ],
+  };
+}
+
+export function buildRevisionSuggestionMessages(input: {
+  revisionId: string;
+  projectId: string;
+  content?: string;
+}): { messages: ChatMessage[]; system: string } {
+  const revision = getRevision(input.revisionId);
+  if (!revision || revision.project_id !== input.projectId) {
+    throw new Error("修订批注不存在");
+  }
+  const project = getProject(input.projectId);
+  const chapter = getChapter(revision.chapter_id);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const isOutline = revision.target === "outline";
+  const context = buildBookContext(project.id, chapter.id, {
+    fullOutline: isOutline,
+  });
+  const system = `${projectSystemPrompt(project, "discuss")}
+
+本次任务是为一条修订批注生成可以直接采用的修改方案。
+只输出一个 JSON 对象，不要输出 Markdown 代码块或任何解释：
+{
+  "diagnosis": "80 字内指出当前问题",
+  "suggestions": [
+    {
+      "label": "方案名（如：更克制 / 更紧张 / 保留信息换写法）",
+      "reason": "一句话说明为什么这样改",
+      "text": "可以直接替换的完整文本"
+    }
+  ]
+}
+
+规则：
+- 生成 2–3 个方案，按推荐程度排序。
+- 正文批注：text 必须是可以完整替换「选中原文」的正文，不要包含分析、引号、标题或「建议替换为」之类的前缀。
+- 大纲批注：text 必须是重写后的完整章节大纲（120–250 字），不是片段建议。
+- 必须保持人物、设定、时间线与前文一致；不要顺带改动其他段落。
+- 各方案必须有实际差异，不能只是同义改写。`;
+
+  const currentContent = (input.content || chapter.content || "").trim();
+  const focusParts = [
+    "【正在处理的修订批注】",
+    `目标：${isOutline ? "章节大纲" : "章节正文"}`,
+    `章节：${chapter.title}`,
+    revision.quote
+      ? `选中/标记的原文：\n${clip(revision.quote, 6000)}`
+      : "（这条批注针对整章大纲）",
+    `作者批注：${revision.note}`,
+    isOutline && chapter.summary
+      ? `当前章节大纲：\n${clip(chapter.summary, 6000)}`
+      : "",
+    !isOutline && currentContent
+      ? `【当前正文（可能包含尚未保存的修改）】\n${clip(currentContent, 16000)}`
+      : "",
+  ].filter(Boolean);
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      ...(context
+        ? [{ role: "system" as const, content: context }]
+        : []),
+      { role: "system", content: focusParts.join("\n\n") },
+      {
+        role: "user",
+        content: "请根据上面的批注，生成 2–3 个可直接采用的修改方案。",
+      },
+    ],
+  };
 }
 
 type BuildMessagesInput = {

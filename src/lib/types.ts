@@ -89,6 +89,44 @@ export type AIConfig = {
   maxTokens: number;
 };
 
+export type RevisionTarget = "content" | "outline";
+export type RevisionStatus = "open" | "resolved";
+
+export type Revision = {
+  id: string;
+  project_id: string;
+  chapter_id: string;
+  target: RevisionTarget;
+  quote: string;
+  note: string;
+  category: string;
+  status: RevisionStatus;
+  start_offset: number | null;
+  end_offset: number | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  message_count?: number;
+};
+
+export type RevisionMessage = {
+  id: string;
+  revision_id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+};
+
+export const REVISION_CATEGORIES = [
+  "情节",
+  "节奏",
+  "人物",
+  "语言",
+  "设定冲突",
+  "伏笔",
+  "其他",
+] as const;
+
 export type WorkspaceData = {
   project: Project;
   entries: Entry[];

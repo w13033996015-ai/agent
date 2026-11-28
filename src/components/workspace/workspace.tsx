@@ -241,6 +241,7 @@ export function Workspace({
             <OutlineTab
               data={data}
               hasKey={hasKey}
+              model={model}
               onChanged={() => router.refresh()}
             />
           ) : null}

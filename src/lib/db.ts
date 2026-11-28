@@ -11,6 +11,9 @@ import {
   Entry,
   Project,
   ProjectStats,
+  Revision,
+  RevisionMessage,
+  RevisionTarget,
   Volume,
 } from "./types";
 
@@ -92,6 +95,30 @@ function initDb(db: Database.Database) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS revisions (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+      target TEXT NOT NULL DEFAULT 'content',
+      quote TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '其他',
+      status TEXT NOT NULL DEFAULT 'open',
+      start_offset INTEGER,
+      end_offset INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      resolved_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS revision_messages (
+      id TEXT PRIMARY KEY,
+      revision_id TEXT NOT NULL REFERENCES revisions(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -103,6 +130,8 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_chapters_project ON chapters(project_id);
     CREATE INDEX IF NOT EXISTS idx_chapters_volume ON chapters(volume_id);
     CREATE INDEX IF NOT EXISTS idx_versions_chapter ON chapter_versions(chapter_id);
+    CREATE INDEX IF NOT EXISTS idx_revisions_chapter ON revisions(chapter_id, target);
+    CREATE INDEX IF NOT EXISTS idx_revision_messages ON revision_messages(revision_id);
   `);
 
   // 轻量迁移：为旧数据库补上前情记忆字段
@@ -639,6 +668,130 @@ export function getVersion(id: string) {
         created_at: string;
       }
     | undefined;
+}
+
+/* ------------------------------- revisions ------------------------------ */
+
+const REVISION_SELECT = `
+  SELECT r.*,
+    (SELECT COUNT(*) FROM revision_messages m WHERE m.revision_id = r.id) AS message_count
+  FROM revisions r
+`;
+
+export function listRevisions(
+  chapterId: string,
+  target?: RevisionTarget
+): Revision[] {
+  const db = getDb();
+  if (target) {
+    return db
+      .prepare(
+        `${REVISION_SELECT}
+         WHERE r.chapter_id = ? AND r.target = ?
+         ORDER BY CASE r.status WHEN 'open' THEN 0 ELSE 1 END, r.created_at DESC`
+      )
+      .all(chapterId, target) as Revision[];
+  }
+  return db
+    .prepare(
+      `${REVISION_SELECT}
+       WHERE r.chapter_id = ?
+       ORDER BY CASE r.status WHEN 'open' THEN 0 ELSE 1 END, r.created_at DESC`
+    )
+    .all(chapterId) as Revision[];
+}
+
+export function getRevision(id: string): Revision | undefined {
+  return getDb()
+    .prepare(`${REVISION_SELECT} WHERE r.id = ?`)
+    .get(id) as Revision | undefined;
+}
+
+export function createRevision(input: {
+  projectId: string;
+  chapterId: string;
+  target: RevisionTarget;
+  quote?: string;
+  note: string;
+  category: string;
+  startOffset?: number | null;
+  endOffset?: number | null;
+}): Revision {
+  const id = uid();
+  const ts = now();
+  getDb()
+    .prepare(
+      `INSERT INTO revisions
+        (id, project_id, chapter_id, target, quote, note, category, status, start_offset, end_offset, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      input.projectId,
+      input.chapterId,
+      input.target,
+      input.quote || "",
+      input.note,
+      input.category,
+      input.startOffset ?? null,
+      input.endOffset ?? null,
+      ts,
+      ts
+    );
+  return getRevision(id)!;
+}
+
+export function updateRevision(
+  id: string,
+  patch: Partial<Pick<Revision, "note" | "category" | "status">>
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of ["note", "category", "status"] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (!sets.length) return;
+  if (patch.status !== undefined) {
+    sets.push("resolved_at = ?");
+    values.push(patch.status === "resolved" ? now() : null);
+  }
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE revisions SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function deleteRevision(id: string) {
+  getDb().prepare("DELETE FROM revisions WHERE id = ?").run(id);
+}
+
+export function listRevisionMessages(revisionId: string): RevisionMessage[] {
+  return getDb()
+    .prepare(
+      "SELECT * FROM revision_messages WHERE revision_id = ? ORDER BY created_at, rowid"
+    )
+    .all(revisionId) as RevisionMessage[];
+}
+
+export function addRevisionMessage(
+  revisionId: string,
+  role: "user" | "assistant",
+  content: string
+): RevisionMessage {
+  const id = uid();
+  const ts = now();
+  getDb()
+    .prepare(
+      "INSERT INTO revision_messages (id, revision_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)"
+    )
+    .run(id, revisionId, role, content, ts);
+  return getDb()
+    .prepare("SELECT * FROM revision_messages WHERE id = ?")
+    .get(id) as RevisionMessage;
 }
 
 /* ------------------------------- settings ------------------------------- */
