@@ -1,5 +1,6 @@
 import { Workspace } from "@/components/workspace/workspace";
 import { getAIConfig, getProject, getWorkspace } from "@/lib/db";
+import { PROVIDER_PRESETS } from "@/lib/types";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -24,6 +25,10 @@ export default async function ProjectPage({ params, searchParams }: Props) {
   const data = getWorkspace(id);
   if (!data) notFound();
   const config = getAIConfig();
+  const preset = PROVIDER_PRESETS.find(
+    (item) => item.id === config.provider
+  );
+  const modelOptions = preset ? [...preset.models] : [];
 
   return (
     <Workspace
@@ -31,6 +36,8 @@ export default async function ProjectPage({ params, searchParams }: Props) {
       hasKey={Boolean(config.apiKey)}
       model={config.model}
       reviewModel={config.reviewModel || config.model}
+      reviewThinking={config.reviewThinking}
+      modelOptions={modelOptions}
       initialTab={initialTab}
       initialChapterId={initialChapterId}
     />

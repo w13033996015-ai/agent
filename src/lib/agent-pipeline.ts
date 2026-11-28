@@ -1,4 +1,4 @@
-import { AgentStepKey, REVISION_CATEGORIES } from "./types";
+import { AgentRunMode, AgentStepKey, REVISION_CATEGORIES } from "./types";
 
 export type AgentStepSeed = {
   stepKey: AgentStepKey;
@@ -7,9 +7,18 @@ export type AgentStepSeed = {
 };
 
 export function agentStepSeeds(
-  mode: "full" | "review",
+  mode: AgentRunMode,
   annotate: boolean
 ): AgentStepSeed[] {
+  if (mode === "eval") {
+    return [
+      { stepKey: "restore", title: "恢复评测基线", role: "评测" },
+      { stepKey: "plan", title: "策划本章节拍", role: "总导演" },
+      { stepKey: "write", title: "起草本章正文", role: "写作" },
+      { stepKey: "review", title: "连续性审稿", role: "审稿" },
+      { stepKey: "collect", title: "收集评测指标", role: "评测" },
+    ];
+  }
   const reviewSteps: AgentStepSeed[] = [
     { stepKey: "review", title: "连续性审稿", role: "审稿" },
   ];

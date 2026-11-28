@@ -172,7 +172,8 @@ export function DirectorTab({
     void load();
   }, [load]);
 
-  const active = runs.some(
+  const visibleRuns = runs.filter((run) => run.mode !== "eval");
+  const active = visibleRuns.some(
     (run) => run.status === "queued" || run.status === "running"
   );
 
@@ -187,7 +188,7 @@ export function DirectorTab({
   useEffect(() => {
     if (wasActive.current && !active) {
       onChanged?.();
-      const latest = runs[0];
+      const latest = visibleRuns[0];
       if (latest?.status === "completed") {
         toast(
           latest.mode === "full"
@@ -199,7 +200,7 @@ export function DirectorTab({
       }
     }
     wasActive.current = active;
-  }, [active, runs, onChanged, toast]);
+  }, [active, visibleRuns, onChanged, toast]);
 
   const selectedChapter = chapters.find((chapter) => chapter.id === chapterId);
   const selectedHasContent = Boolean(selectedChapter?.word_count);
@@ -476,13 +477,13 @@ export function DirectorTab({
           </div>
         ) : null}
 
-        {loading && !runs.length ? (
+        {loading && !visibleRuns.length ? (
           <div className="flex items-center justify-center rounded-2xl border border-dashed border-line py-16">
             <Spinner className="h-5 w-5 text-cinnabar" />
           </div>
-        ) : runs.length ? (
+        ) : visibleRuns.length ? (
           <div className="space-y-3">
-            {runs.map((run) => (
+            {visibleRuns.map((run) => (
               <RunCard
                 key={run.id}
                 run={run}

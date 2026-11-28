@@ -1,4 +1,4 @@
-import { ensureAgentWorker } from "@/lib/agent-runner";
+import { ensureAgentWorker, restoreEvalBaseline } from "@/lib/agent-runner";
 import {
   deleteAgentRun,
   getAgentRun,
@@ -67,6 +67,13 @@ export async function PATCH(req: Request, { params }: Params) {
             : "",
         finished_at: new Date().toISOString(),
       });
+      if (run.mode === "eval") {
+        try {
+          restoreEvalBaseline(id);
+        } catch (restoreError) {
+          console.error("[agent] eval baseline restore failed", restoreError);
+        }
+      }
     } else if (action === "retry") {
       if (run.status === "running" || run.status === "queued") {
         return fail("任务正在执行，请先暂停或取消。");

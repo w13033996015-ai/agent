@@ -24,6 +24,7 @@ Noval Studio 是一个本地运行的 AI 长篇小说创作台：
 - `v1.2`：修订批注与 AI 自动替换
 - `v2.0`：正史库、连续性审稿、全书体检、批量归档、影响分析
 - `v2.1`：后台总导演、任务队列、角色模型路由、审稿 thinking 开关与 token / 费用记录
+- `v2.2`：评测实验、双模型对比、重复率指标、人工评分、用量与成本面板
 
 运行：
 
@@ -133,7 +134,22 @@ OpenCode Go 用户：服务商选 OpenCode Go，Base URL 为
 - 可恢复；永久删除需二次确认
 - 正文 AI 替换前自动快照
 - 导演重写正文前自动快照
+- 正文发生实质修改后，`canon_at` 自动失效，需要重新沉淀正史
 - 发生过一次误删，通过 SQLite WAL 恢复；恢复备份保留在 `data/backups/`
+
+### 10. 评测与成本
+
+入口：作品页「评测」页签。
+
+- 同一章节、同一基线，对比 1–4 个方案
+- 每个方案可单独设置写作模型、审稿模型、写作 + 审稿 thinking
+- 后台依次执行：恢复基线 → 策划 → 写作 → 审稿 → 收集指标
+- 指标：字数、审稿问题数（高/中/提示）、重复句比例、重复 4-gram 比例、token、估算费用、耗时
+- 支持人工评分：整体 / 连续性 / 文笔 / 伏笔（1–5 分）与备注
+- 可重跑单个方案，或把某个方案正文应用到章节（应用前自动快照）
+- 每个方案结束后自动恢复实验前正文；实验记录保留生成文本
+- 用量面板按任务和模型汇总本书调用次数、token 与估算费用
+- 评测默认关闭写作 / 审稿 thinking：实测 GLM 在策划阶段会把 8k 输出预算全部用于推理，关闭后稳定完成
 
 ## 四、关键架构决策
 
@@ -177,6 +193,15 @@ OpenCode Go 用户：服务商选 OpenCode Go，Base URL 为
 - 重跑某一步时，重置该步及其后续步骤；重新执行「整理修订批注」会先删除该任务上次生成的批注
 - 没有引入外部队列或 Redis，保持本地单机、零额外依赖
 
+### 评测流水线
+
+- 评测本质上是带固定基线的导演流水线：`restore → plan → write → review → collect`
+- `eval_experiments` 保存基线正文、状态与 `canon_at`
+- `eval_variants` 保存方案配置、生成正文、指标、人工评分
+- 每个方案开始前恢复基线，结束后再次恢复，章节不会留下测试稿
+- 评测生成文本只保存在实验记录中；需要采用时手动应用
+- 评测 run 不出现在「导演」页，避免与作者自己的任务混在一起
+
 ### 模型路由
 
 - 写作模型：正文生成、导演策划、修订建议
@@ -218,7 +243,7 @@ v1.2 / v2：
 - `book_audits`
 - `agent_runs` / `agent_steps`（后台导演任务与步骤，含 token / cost）
 - `ai_usage`（每次模型调用的 token、耗时与估算费用）
-
+- `eval_experiments` / `eval_variants`（评测基线、方案配置、生成文本、指标、人工评分）
 迁移策略：`src/lib/db.ts` 的 `initDb` 用 `CREATE TABLE IF NOT EXISTS` + `PRAGMA table_info` 做轻量迁移。
 
 ## 六、主要文件
@@ -230,16 +255,21 @@ src/lib/ai.ts            模型调用 / 流式 / JSON 解析 / token usage / Go 
 src/lib/agent-runner.ts  后台 worker、导演流水线、步骤执行
 src/lib/agent-pipeline.ts 导演步骤定义、分类映射、正文清洗
 src/lib/continuity.ts    连续性审稿结果标准化
+src/lib/eval-metrics.ts  评测指标（重复句 / 4-gram / 问题统计）
 src/lib/client-ai.ts     浏览器端流式请求
 src/app/api/              所有 REST 路由
 src/components/editor/   章节编辑器 / AI 面板 / 修订 / 审稿
-src/components/workspace/工作区 / 正史 / 导演 / 大纲 / 全书体检
+src/components/workspace/工作区 / 正史 / 导演 / 评测 / 大纲 / 全书体检
 ```
 
 关键接口：
 
 - `GET|POST /api/projects/[id]/runs`（导演任务列表 / 启动）
 - `GET|PATCH|DELETE /api/runs/[id]`（详情 / 暂停·继续·取消·重跑 / 删除记录）
+- `GET|POST /api/projects/[id]/eval`（评测列表与用量 / 创建实验）
+- `GET|DELETE /api/eval/experiments/[id]`（实验详情 / 删除）
+- `PATCH /api/eval/variants/[id]`（人工评分与备注）
+- `POST /api/eval/variants/[id]/rerun|apply`（重跑 / 应用到章节）
 - `POST /api/chapters/[id]/canon/extract`
 - `POST /api/chapters/[id]/canon/commit`
 - `POST /api/chapters/[id]/continuity`
@@ -255,15 +285,17 @@ src/components/workspace/工作区 / 正史 / 导演 / 大纲 / 全书体检
 - 回收站：1 个误建的同名空作品
 - 主作品正史库：空（尚未归档）
 - 最近一次全书体检报告已保存（基于大纲，未归档正史）
+- 评测实验：0 个
 - 测试临时作品均已清理
 
 ## 八、下一步路线
 
-1. **全书评测与成本**
-   - 固定回归测试项目与基线
-   - 量化：矛盾数、重复率、伏笔回收率、每章耗时 / token / 费用
-   - 在导演页已有本书累计用量；下一步做按任务 / 模型 / 章节的细分面板
-   - 对比不同写作模型、审稿模型、thinking 开关与提示词版本，用于 prompt 迭代
+1. **评测体系增强**
+   - 一键创建 / 复制固定评测集（开篇、对话、动作、转折、收尾）
+   - 多章批量评测与汇总对比
+   - 提示词版本并排对比、生成文本 diff
+   - 更多自动指标：人物知识越界、伏笔长期未提、章节间重复段落
+   - 评分与指标的可视化趋势
 
 2. **导演流水线增强（按需）**
    - 多章批量排队（卷级导演）
@@ -280,6 +312,9 @@ src/components/workspace/工作区 / 正史 / 导演 / 大纲 / 全书体检
 - 审稿关闭 thinking 后实测约 3–6 秒完成；未关闭时曾出现 16384 推理 token 占满、正文为空
 - 全书体检较慢（1–3 分钟），使用 16384 max tokens；开启 thinking 时更慢
 - 导演单章完整流程约 40–90 秒，取决于模型与章节长度
+- 评测已用真实模型实测：Flash 与 GLM 双方案完成、指标与费用记录、人工评分、重跑、应用到章节、删除实验、结束后恢复基线均正常
+- 评测实测中，GLM 在策划阶段开启 thinking 会耗尽 8192 输出预算；评测默认关闭写作/审稿 thinking 后稳定完成
+- 正文修改后 `canon_at` 自动清空已实测
 - 不要把项目公开部署：API 路由无鉴权，Key 明文存在本机 SQLite
 
 ## 十、如果新开对话

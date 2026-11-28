@@ -296,18 +296,31 @@ export type AgentStepStatus =
   | "failed"
   | "skipped";
 
-export type AgentStepKey = "plan" | "write" | "review" | "annotate";
+export type AgentStepKey =
+  | "restore"
+  | "plan"
+  | "write"
+  | "review"
+  | "collect"
+  | "annotate";
+
+export type AgentRunMode = "full" | "review" | "eval";
 
 export type AgentRunOptions = {
   overwrite?: boolean;
   annotate?: boolean;
+  evalVariantId?: string;
+  model?: string;
+  reviewModel?: string;
+  reviewThinking?: boolean;
+  writingThinking?: boolean;
 };
 
 export type AgentRun = {
   id: string;
   project_id: string;
   chapter_id: string | null;
-  mode: "full" | "review";
+  mode: AgentRunMode;
   status: AgentRunStatus;
   current_step: string;
   options: AgentRunOptions;
@@ -343,6 +356,104 @@ export type AgentStep = {
 
 export type AgentRunDetail = AgentRun & {
   steps: AgentStep[];
+};
+
+export type EvalMetrics = {
+  wordCount: number;
+  issues: number;
+  blocking: number;
+  warning: number;
+  info: number;
+  repeatedSentenceRatio: number;
+  repeated4GramRatio: number;
+  distinct4GramRatio: number;
+  promptTokens: number;
+  completionTokens: number;
+  cost: number;
+  durationMs: number;
+  model: string;
+  reviewModel: string;
+};
+
+export type EvalRatings = {
+  overall?: number;
+  continuity?: number;
+  prose?: number;
+  foreshadow?: number;
+};
+
+export type EvalVariant = {
+  id: string;
+  experiment_id: string;
+  label: string;
+  model: string;
+  review_model: string;
+  review_thinking: boolean;
+  agent_run_id: string | null;
+  generated_content: string;
+  metrics: EvalMetrics | null;
+  ratings: EvalRatings;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EvalVariantDetail = EvalVariant & {
+  run_status: AgentRunStatus | null;
+  run_current_step: string;
+  run_error: string;
+  steps_done: number;
+  steps_total: number;
+  review: ContinuityResult | null;
+};
+
+export type EvalExperiment = {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  name: string;
+  prompt_version: string;
+  notes: string;
+  baseline_content: string;
+  baseline_status: ChapterStatus;
+  baseline_canon_at: string | null;
+  created_at: string;
+  updated_at: string;
+  chapter_title?: string;
+};
+
+export type EvalExperimentDetail = EvalExperiment & {
+  baseline_words: number;
+  variants: EvalVariantDetail[];
+};
+
+export type UsageBreakdownRow = {
+  model: string;
+  kind: string;
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  cost: number;
+  durationMs: number;
+};
+
+export type UsageSummary = {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  cost: number;
+  byModel: Array<{
+    model: string;
+    calls: number;
+    tokens: number;
+    cost: number;
+  }>;
+  byKind: Array<{
+    kind: string;
+    calls: number;
+    tokens: number;
+    cost: number;
+  }>;
 };
 
 export type WorkspaceData = {

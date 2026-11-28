@@ -27,10 +27,12 @@ import { OutlineTab } from "./outline-tab";
 import { ChaptersTab } from "./chapters-tab";
 import { CanonTab } from "./canon-tab";
 import { DirectorTab } from "./director-tab";
+import { EvalTab } from "./eval-tab";
 
 export type WorkspaceTab =
   | "overview"
   | "director"
+  | "eval"
   | "entries"
   | "characters"
   | "canon"
@@ -40,6 +42,7 @@ export type WorkspaceTab =
 const TABS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "概览" },
   { id: "director", label: "导演" },
+  { id: "eval", label: "评测" },
   { id: "entries", label: "设定" },
   { id: "characters", label: "角色" },
   { id: "canon", label: "正史" },
@@ -52,6 +55,8 @@ export function Workspace({
   hasKey,
   model,
   reviewModel,
+  reviewThinking,
+  modelOptions,
   initialTab,
   initialChapterId,
 }: {
@@ -59,6 +64,8 @@ export function Workspace({
   hasKey: boolean;
   model: string;
   reviewModel: string;
+  reviewThinking: boolean;
+  modelOptions: string[];
   initialTab?: string;
   initialChapterId?: string;
 }) {
@@ -77,6 +84,7 @@ export function Workspace({
   const counts: Record<WorkspaceTab, number | null> = {
     overview: null,
     director: null,
+    eval: null,
     entries: entries.length,
     characters: characters.length,
     canon: null,
@@ -247,6 +255,18 @@ export function Workspace({
               model={model}
               reviewModel={reviewModel}
               initialChapterId={initialChapterId}
+              onChanged={() => router.refresh()}
+            />
+          ) : null}
+          {tab === "eval" ? (
+            <EvalTab
+              projectId={project.id}
+              chapters={chapters}
+              hasKey={hasKey}
+              model={model}
+              reviewModel={reviewModel}
+              reviewThinking={reviewThinking}
+              modelOptions={modelOptions}
               onChanged={() => router.refresh()}
             />
           ) : null}

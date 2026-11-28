@@ -8,6 +8,7 @@ import {
   stripChapterHeading,
 } from "./agent-pipeline";
 import { normalizeContinuityResult } from "./continuity";
+import { computeEvalMetrics } from "./eval-metrics";
 import {
   AgentRun,
   ContinuityResult,
@@ -21,15 +22,18 @@ import {
   getAIConfig,
   getAgentRun,
   getChapter,
+  getEvalVariantContext,
   getProject,
   getReviewConfig,
   hasQueuedAgentRuns,
   listAgentSteps,
   recordAiUsage,
   recoverInterruptedAgentRuns,
+  restoreChapterSnapshot,
   updateAgentRun,
   updateAgentStep,
   updateChapter,
+  updateEvalVariant,
 } from "./db";
 import {
   buildContinuityReviewMessages,
@@ -58,6 +62,34 @@ function workerState(): WorkerState {
     globalForAgent.__novalAgentWorker = { running: false, recovered: false };
   }
   return globalForAgent.__novalAgentWorker;
+}
+
+function writingConfigForRun(run: AgentRun) {
+  const config = getAIConfig();
+  const model = run.options.model?.trim();
+  return model ? { ...config, model } : config;
+}
+
+function reviewConfigForRun(run: AgentRun) {
+  const config = getReviewConfig();
+  const model = run.options.reviewModel?.trim() || config.model;
+  const thinking =
+    typeof run.options.reviewThinking === "boolean"
+      ? run.options.reviewThinking
+      : config.reviewThinking;
+  return { ...config, model, reviewThinking: thinking };
+}
+
+export function restoreEvalBaseline(runId: string) {
+  const run = getAgentRun(runId);
+  if (!run || run.mode !== "eval" || !run.options.evalVariantId) return;
+  const context = getEvalVariantContext(run.options.evalVariantId);
+  if (!context?.chapter_id) return;
+  restoreChapterSnapshot(context.chapter_id, {
+    content: context.baseline_content,
+    status: context.baseline_status,
+    canon_at: context.baseline_canon_at,
+  });
 }
 
 export function ensureAgentWorker() {
@@ -98,12 +130,22 @@ async function workerLoop() {
 
 async function executeRun(runId: string) {
   let run = getAgentRun(runId);
-  if (!run || run.status !== "running") return;
+  if (!run || run.status !== "running") {
+    if (run?.mode === "eval" && run.status === "cancelled") {
+      restoreEvalBaseline(runId);
+    }
+    return;
+  }
 
   const steps = listAgentSteps(runId);
   for (const step of steps) {
     run = getAgentRun(runId);
-    if (!run || run.status !== "running") return;
+    if (!run || run.status !== "running") {
+      if (run?.mode === "eval" && run.status === "cancelled") {
+        restoreEvalBaseline(runId);
+      }
+      return;
+    }
     if (step.status === "completed" || step.status === "skipped") continue;
 
     const startedAt = Date.now();
@@ -152,6 +194,13 @@ async function executeRun(runId: string) {
           keepStatus === "paused" ? null : new Date().toISOString(),
         current_step: step.step_key,
       });
+      if (run.mode === "eval" && keepStatus !== "paused") {
+        try {
+          restoreEvalBaseline(runId);
+        } catch (restoreError) {
+          console.error("[agent] eval baseline restore failed", restoreError);
+        }
+      }
       return;
     }
   }
@@ -184,12 +233,16 @@ async function executeStep(
   stepKey: string
 ): Promise<StepResult> {
   switch (stepKey) {
+    case "restore":
+      return runRestore(run);
     case "plan":
       return runPlan(run);
     case "write":
       return runWrite(run);
     case "review":
       return runReview(run);
+    case "collect":
+      return runCollect(run);
     case "annotate":
       return runAnnotate(run);
     default:
@@ -197,9 +250,81 @@ async function executeStep(
   }
 }
 
+async function runRestore(run: AgentRun): Promise<StepResult> {
+  const variantId = run.options.evalVariantId;
+  if (!variantId) throw new Error("评测任务缺少变体信息。");
+  const context = getEvalVariantContext(variantId);
+  if (!context?.chapter_id) throw new Error("评测实验或章节不存在。");
+  const chapter = getChapter(context.chapter_id);
+  if (!chapter || chapter.project_id !== context.project_id) {
+    throw new Error("评测章节不存在或已被删除。");
+  }
+  if (chapter.status === "done") {
+    throw new Error("本章已完稿，评测已停止。请先将状态改回草稿。");
+  }
+  restoreChapterSnapshot(chapter.id, {
+    content: context.baseline_content,
+    status: context.baseline_status,
+    canon_at: context.baseline_canon_at,
+  });
+  const words = context.baseline_content.replace(/\s/g, "").length;
+  return {
+    output: words
+      ? `已恢复评测基线（${words} 字），开始生成新版本。`
+      : "已恢复为空章节基线，开始生成新版本。",
+    model: "本地评测",
+    data: { baselineWords: words },
+  };
+}
+
+async function runCollect(run: AgentRun): Promise<StepResult> {
+  const variantId = run.options.evalVariantId;
+  if (!variantId) throw new Error("评测任务缺少变体信息。");
+  const context = getEvalVariantContext(variantId);
+  if (!context?.chapter_id) throw new Error("评测实验或章节不存在。");
+  const chapter = requireChapter(run);
+  const steps = listAgentSteps(run.id);
+  const writeStep = steps.find((step) => step.step_key === "write");
+  const reviewStep = steps.find((step) => step.step_key === "review");
+  const review = reviewStep?.data.result as ContinuityResult | undefined;
+
+  const metrics = computeEvalMetrics({
+    content: chapter.content,
+    review,
+    durationMs: steps.reduce((sum, step) => sum + step.duration_ms, 0),
+    promptTokens: steps.reduce((sum, step) => sum + step.prompt_tokens, 0),
+    completionTokens: steps.reduce(
+      (sum, step) => sum + step.completion_tokens,
+      0
+    ),
+    cost: steps.reduce((sum, step) => sum + step.cost, 0),
+    model: writeStep?.model || "",
+    reviewModel: reviewStep?.model || "",
+  });
+
+  updateEvalVariant(variantId, {
+    generated_content: chapter.content,
+    metrics,
+  });
+
+  restoreChapterSnapshot(chapter.id, {
+    content: context.baseline_content,
+    status: context.baseline_status,
+    canon_at: context.baseline_canon_at,
+  });
+
+  return {
+    output: `评测完成：${metrics.wordCount} 字，${metrics.issues} 条审稿问题，重复句 ${(
+      metrics.repeatedSentenceRatio * 100
+    ).toFixed(1)}%。`,
+    model: writeStep?.model || "",
+    data: { metrics },
+  };
+}
+
 async function runPlan(run: AgentRun): Promise<StepResult> {
   const chapter = requireChapter(run);
-  const config = getAIConfig();
+  const config = writingConfigForRun(run);
   const { messages } = buildDirectorPlanMessages({
     projectId: run.project_id,
     chapterId: chapter.id,
@@ -207,8 +332,10 @@ async function runPlan(run: AgentRun): Promise<StepResult> {
   });
   const result = await chatOnceDetailed(config, messages, {
     temperature: 0.5,
-    maxTokens: 3072,
+    maxTokens: 8192,
     sessionId: chapter.project_id,
+    disableThinking:
+      run.mode === "eval" ? !run.options.writingThinking : false,
   });
   recordAiUsage({
     projectId: run.project_id,
@@ -245,7 +372,7 @@ async function runWrite(run: AgentRun): Promise<StepResult> {
     ? `【总导演的本章拍摄计划】\n${plan}\n\n请严格按这份计划写出本章完整正文，同时遵守本章大纲与正史。`
     : "请严格按本章大纲与正史，写出本章完整正文。";
 
-  const config = getAIConfig();
+  const config = writingConfigForRun(run);
   const { messages } = buildMessages({
     projectId: run.project_id,
     chapterId: chapter.id,
@@ -254,15 +381,20 @@ async function runWrite(run: AgentRun): Promise<StepResult> {
   });
   const result = await chatOnceDetailed(config, messages, {
     temperature: config.temperature,
-    maxTokens: Math.min(Math.max(config.maxTokens, 8192), 16384),
+    maxTokens:
+      run.mode === "eval"
+        ? 16384
+        : Math.min(Math.max(config.maxTokens, 8192), 16384),
     sessionId: chapter.project_id,
+    disableThinking:
+      run.mode === "eval" ? !run.options.writingThinking : false,
   });
   const content = stripChapterHeading(result.text);
   if (content.length < 200) {
     throw new Error("模型返回的正文过短，已停止任务，避免覆盖原稿。");
   }
 
-  if (existing) {
+  if (existing && run.mode !== "eval") {
     createVersion(chapter.id, "导演模式自动重写前快照");
   }
   updateChapter(chapter.id, { content, status: "drafting" });
@@ -294,7 +426,7 @@ async function runReview(run: AgentRun): Promise<StepResult> {
   const content = chapter.content.trim();
   if (!content) throw new Error("本章没有正文，无法审稿。");
 
-  const config = getReviewConfig();
+  const config = reviewConfigForRun(run);
   const { messages } = buildContinuityReviewMessages({
     projectId: run.project_id,
     chapterId: chapter.id,

@@ -4,6 +4,8 @@ import path from "node:path";
 import {
   AgentRun,
   AgentRunDetail,
+  AgentRunMode,
+  AgentRunOptions,
   AgentRunStatus,
   AgentStep,
   AgentStepKey,
@@ -15,8 +17,15 @@ import {
   Chapter,
   ChapterMeta,
   ChapterStatus,
+  ContinuityResult,
   DEFAULT_AI_CONFIG,
   Entry,
+  EvalExperiment,
+  EvalExperimentDetail,
+  EvalMetrics,
+  EvalRatings,
+  EvalVariant,
+  EvalVariantDetail,
   PlotThread,
   Project,
   ProjectStats,
@@ -24,6 +33,8 @@ import {
   RevisionMessage,
   RevisionTarget,
   TimelineEvent,
+  UsageBreakdownRow,
+  UsageSummary,
   Volume,
 } from "./types";
 
@@ -237,6 +248,36 @@ function initDb(db: Database.Database) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS eval_experiments (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      chapter_id TEXT REFERENCES chapters(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      prompt_version TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      baseline_content TEXT NOT NULL DEFAULT '',
+      baseline_status TEXT NOT NULL DEFAULT 'drafting',
+      baseline_canon_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS eval_variants (
+      id TEXT PRIMARY KEY,
+      experiment_id TEXT NOT NULL REFERENCES eval_experiments(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      model TEXT NOT NULL DEFAULT '',
+      review_model TEXT NOT NULL DEFAULT '',
+      review_thinking INTEGER NOT NULL DEFAULT 0,
+      agent_run_id TEXT REFERENCES agent_runs(id) ON DELETE SET NULL,
+      generated_content TEXT NOT NULL DEFAULT '',
+      metrics TEXT NOT NULL DEFAULT '',
+      ratings TEXT NOT NULL DEFAULT '{}',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -259,6 +300,8 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status);
     CREATE INDEX IF NOT EXISTS idx_agent_steps_run ON agent_steps(run_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_ai_usage_project ON ai_usage(project_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_eval_experiments_project ON eval_experiments(project_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_eval_variants_experiment ON eval_variants(experiment_id);
   `);
 
   // 轻量迁移：为旧数据库补上前情记忆字段
@@ -764,6 +807,10 @@ export function updateChapter(
   if (patch.content !== undefined) {
     sets.push("word_count = ?");
     values.push(countWords(patch.content));
+    if (patch.content !== existing.content) {
+      // 正文发生实质变化后，之前的正史归档不再对应当前内容，需要重新沉淀。
+      sets.push("canon_at = NULL");
+    }
   }
   if (!sets.length) return;
   sets.push("updated_at = ?");
@@ -772,6 +819,33 @@ export function updateChapter(
     ...values
   );
   touchProject(existing.project_id);
+}
+
+export function restoreChapterSnapshot(
+  id: string,
+  snapshot: {
+    content: string;
+    status: ChapterStatus;
+    canon_at: string | null;
+  }
+) {
+  const chapter = getChapter(id);
+  if (!chapter) return;
+  getDb()
+    .prepare(
+      `UPDATE chapters
+       SET content = ?, status = ?, word_count = ?, canon_at = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(
+      snapshot.content,
+      snapshot.status,
+      countWords(snapshot.content),
+      snapshot.canon_at,
+      now(),
+      id
+    );
+  touchProject(chapter.project_id);
 }
 
 export function deleteChapter(id: string) {
@@ -1352,16 +1426,35 @@ function jsonObject(value: string): Record<string, unknown> {
 
 function mapAgentRun(row: AgentRunRow): AgentRun {
   const options = jsonObject(row.options);
+  const mode: AgentRunMode =
+    row.mode === "review" ? "review" : row.mode === "eval" ? "eval" : "full";
   return {
     id: row.id,
     project_id: row.project_id,
     chapter_id: row.chapter_id,
-    mode: row.mode === "review" ? "review" : "full",
+    mode,
     status: row.status as AgentRunStatus,
     current_step: row.current_step,
     options: {
       overwrite: Boolean(options.overwrite),
       annotate: options.annotate !== false,
+      evalVariantId:
+        typeof options.evalVariantId === "string"
+          ? options.evalVariantId
+          : undefined,
+      model: typeof options.model === "string" ? options.model : undefined,
+      reviewModel:
+        typeof options.reviewModel === "string"
+          ? options.reviewModel
+          : undefined,
+      reviewThinking:
+        typeof options.reviewThinking === "boolean"
+          ? options.reviewThinking
+          : undefined,
+      writingThinking:
+        typeof options.writingThinking === "boolean"
+          ? options.writingThinking
+          : undefined,
     },
     error: row.error,
     created_at: row.created_at,
@@ -1444,8 +1537,8 @@ export function listAgentRuns(projectId: string, limit = 12): AgentRunDetail[] {
 export function createAgentRun(input: {
   projectId: string;
   chapterId: string;
-  mode: "full" | "review";
-  options: { overwrite?: boolean; annotate?: boolean };
+  mode: AgentRunMode;
+  options: AgentRunOptions;
   steps: Array<{ stepKey: AgentStepKey; title: string; role: string }>;
 }): AgentRunDetail {
   const db = getDb();
@@ -1730,6 +1823,420 @@ export function getProjectUsage(projectId: string) {
     completionTokens: number;
     cost: number;
   };
+}
+
+export function getUsageBreakdown(projectId: string): {
+  rows: UsageBreakdownRow[];
+  summary: UsageSummary;
+} {
+  const rows = getDb()
+    .prepare(
+      `SELECT model, kind,
+              COUNT(*) AS calls,
+              COALESCE(SUM(prompt_tokens), 0) AS promptTokens,
+              COALESCE(SUM(completion_tokens), 0) AS completionTokens,
+              COALESCE(SUM(cost), 0) AS cost,
+              COALESCE(SUM(duration_ms), 0) AS durationMs
+       FROM ai_usage
+       WHERE project_id = ?
+       GROUP BY model, kind
+       ORDER BY calls DESC`
+    )
+    .all(projectId) as UsageBreakdownRow[];
+
+  const modelMap = new Map<
+    string,
+    { model: string; calls: number; tokens: number; cost: number }
+  >();
+  const kindMap = new Map<
+    string,
+    { kind: string; calls: number; tokens: number; cost: number }
+  >();
+  let calls = 0;
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let cost = 0;
+
+  for (const row of rows) {
+    const tokens = row.promptTokens + row.completionTokens;
+    calls += row.calls;
+    promptTokens += row.promptTokens;
+    completionTokens += row.completionTokens;
+    cost += row.cost;
+
+    const model = modelMap.get(row.model) || {
+      model: row.model || "未记录",
+      calls: 0,
+      tokens: 0,
+      cost: 0,
+    };
+    model.calls += row.calls;
+    model.tokens += tokens;
+    model.cost += row.cost;
+    modelMap.set(row.model, model);
+
+    const kind = kindMap.get(row.kind) || {
+      kind: row.kind,
+      calls: 0,
+      tokens: 0,
+      cost: 0,
+    };
+    kind.calls += row.calls;
+    kind.tokens += tokens;
+    kind.cost += row.cost;
+    kindMap.set(row.kind, kind);
+  }
+
+  return {
+    rows,
+    summary: {
+      calls,
+      promptTokens,
+      completionTokens,
+      cost,
+      byModel: [...modelMap.values()].sort((a, b) => b.calls - a.calls),
+      byKind: [...kindMap.values()].sort((a, b) => b.calls - a.calls),
+    },
+  };
+}
+
+/* --------------------------------- eval --------------------------------- */
+
+type EvalExperimentRow = {
+  id: string;
+  project_id: string;
+  chapter_id: string | null;
+  name: string;
+  prompt_version: string;
+  notes: string;
+  baseline_content: string;
+  baseline_status: string;
+  baseline_canon_at: string | null;
+  created_at: string;
+  updated_at: string;
+  chapter_title?: string | null;
+};
+
+type EvalVariantRow = {
+  id: string;
+  experiment_id: string;
+  label: string;
+  model: string;
+  review_model: string;
+  review_thinking: number;
+  agent_run_id: string | null;
+  generated_content: string;
+  metrics: string;
+  ratings: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+function parseEvalMetrics(value: string): EvalMetrics | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object"
+      ? (parsed as EvalMetrics)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseEvalRatings(value: string): EvalRatings {
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object"
+      ? (parsed as EvalRatings)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function mapEvalExperiment(row: EvalExperimentRow): EvalExperiment {
+  return {
+    id: row.id,
+    project_id: row.project_id,
+    chapter_id: row.chapter_id,
+    name: row.name,
+    prompt_version: row.prompt_version,
+    notes: row.notes,
+    baseline_content: row.baseline_content,
+    baseline_status: row.baseline_status as ChapterStatus,
+    baseline_canon_at: row.baseline_canon_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    chapter_title: row.chapter_title || undefined,
+  };
+}
+
+function mapEvalVariant(row: EvalVariantRow): EvalVariant {
+  return {
+    id: row.id,
+    experiment_id: row.experiment_id,
+    label: row.label,
+    model: row.model,
+    review_model: row.review_model,
+    review_thinking: Boolean(row.review_thinking),
+    agent_run_id: row.agent_run_id,
+    generated_content: row.generated_content,
+    metrics: parseEvalMetrics(row.metrics),
+    ratings: parseEvalRatings(row.ratings),
+    notes: row.notes,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+export function createEvalExperiment(input: {
+  projectId: string;
+  chapterId: string;
+  name: string;
+  promptVersion: string;
+  notes: string;
+  baselineContent: string;
+  baselineStatus: ChapterStatus;
+  baselineCanonAt: string | null;
+  variants: Array<{
+    label: string;
+    model: string;
+    reviewModel: string;
+    reviewThinking: boolean;
+  }>;
+}): EvalExperimentDetail {
+  const db = getDb();
+  const ts = now();
+  const experimentId = uid();
+  const insertExperiment = db.prepare(
+    `INSERT INTO eval_experiments
+      (id, project_id, chapter_id, name, prompt_version, notes, baseline_content, baseline_status, baseline_canon_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertVariant = db.prepare(
+    `INSERT INTO eval_variants
+      (id, experiment_id, label, model, review_model, review_thinking, agent_run_id, generated_content, metrics, ratings, notes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, '', '', '{}', '', ?, ?)`
+  );
+  const create = db.transaction(() => {
+    insertExperiment.run(
+      experimentId,
+      input.projectId,
+      input.chapterId,
+      input.name,
+      input.promptVersion,
+      input.notes,
+      input.baselineContent,
+      input.baselineStatus,
+      input.baselineCanonAt,
+      ts,
+      ts
+    );
+    input.variants.forEach((variant) => {
+      insertVariant.run(
+        uid(),
+        experimentId,
+        variant.label,
+        variant.model,
+        variant.reviewModel,
+        variant.reviewThinking ? 1 : 0,
+        ts,
+        ts
+      );
+    });
+  });
+  create();
+  return getEvalExperimentDetail(experimentId)!;
+}
+
+export function listEvalVariants(experimentId: string): EvalVariant[] {
+  return (
+    getDb()
+      .prepare(
+        "SELECT * FROM eval_variants WHERE experiment_id = ? ORDER BY created_at, rowid"
+      )
+      .all(experimentId) as EvalVariantRow[]
+  ).map(mapEvalVariant);
+}
+
+export function getEvalVariant(id: string): EvalVariant | undefined {
+  const row = getDb()
+    .prepare("SELECT * FROM eval_variants WHERE id = ?")
+    .get(id) as EvalVariantRow | undefined;
+  return row ? mapEvalVariant(row) : undefined;
+}
+
+export function getEvalVariantContext(variantId: string):
+  | {
+      variant_id: string;
+      experiment_id: string;
+      project_id: string;
+      chapter_id: string | null;
+      baseline_content: string;
+      baseline_status: ChapterStatus;
+      baseline_canon_at: string | null;
+    }
+  | undefined {
+  const row = getDb()
+    .prepare(
+      `SELECT v.id AS variant_id, v.experiment_id, e.project_id, e.chapter_id,
+              e.baseline_content, e.baseline_status, e.baseline_canon_at
+       FROM eval_variants v
+       JOIN eval_experiments e ON e.id = v.experiment_id
+       WHERE v.id = ?`
+    )
+    .get(variantId) as
+    | {
+        variant_id: string;
+        experiment_id: string;
+        project_id: string;
+        chapter_id: string | null;
+        baseline_content: string;
+        baseline_status: string;
+        baseline_canon_at: string | null;
+      }
+    | undefined;
+  if (!row) return undefined;
+  return {
+    ...row,
+    baseline_status: row.baseline_status as ChapterStatus,
+  };
+}
+
+export function updateEvalVariant(
+  id: string,
+  patch: Partial<{
+    agent_run_id: string | null;
+    generated_content: string;
+    metrics: EvalMetrics | null;
+    ratings: EvalRatings;
+    notes: string;
+  }>
+) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of [
+    "agent_run_id",
+    "generated_content",
+    "notes",
+  ] as const) {
+    if (patch[key] !== undefined) {
+      sets.push(`${key} = ?`);
+      values.push(patch[key]);
+    }
+  }
+  if (patch.metrics !== undefined) {
+    sets.push("metrics = ?");
+    values.push(patch.metrics ? JSON.stringify(patch.metrics) : "");
+  }
+  if (patch.ratings !== undefined) {
+    sets.push("ratings = ?");
+    values.push(JSON.stringify(patch.ratings));
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  values.push(now(), id);
+  getDb()
+    .prepare(`UPDATE eval_variants SET ${sets.join(", ")} WHERE id = ?`)
+    .run(...values);
+}
+
+export function clearEvalVariantResult(id: string) {
+  updateEvalVariant(id, {
+    generated_content: "",
+    metrics: null,
+    ratings: {},
+    notes: "",
+  });
+}
+
+export function getEvalExperiment(id: string): EvalExperiment | undefined {
+  const row = getDb()
+    .prepare(
+      `SELECT e.*, ch.title AS chapter_title
+       FROM eval_experiments e
+       LEFT JOIN chapters ch ON ch.id = e.chapter_id
+       WHERE e.id = ?`
+    )
+    .get(id) as EvalExperimentRow | undefined;
+  return row ? mapEvalExperiment(row) : undefined;
+}
+
+export function getEvalExperimentDetail(
+  id: string
+): EvalExperimentDetail | undefined {
+  const experiment = getEvalExperiment(id);
+  if (!experiment) return undefined;
+
+  const variants: EvalVariantDetail[] = listEvalVariants(id).map((variant) => {
+    const run = variant.agent_run_id
+      ? getAgentRun(variant.agent_run_id)
+      : undefined;
+    const steps = run ? listAgentSteps(run.id) : [];
+    const reviewStep = steps.find((step) => step.step_key === "review");
+    const review =
+      (reviewStep?.data.result as ContinuityResult | undefined) || null;
+    return {
+      ...variant,
+      run_status: run?.status || null,
+      run_current_step: run?.current_step || "",
+      run_error: run?.error || "",
+      steps_done: steps.filter(
+        (step) => step.status === "completed" || step.status === "skipped"
+      ).length,
+      steps_total: steps.length,
+      review,
+    };
+  });
+
+  return {
+    ...experiment,
+    baseline_words: countWords(experiment.baseline_content),
+    variants,
+  };
+}
+
+export function listEvalExperiments(
+  projectId: string,
+  limit = 8
+): EvalExperimentDetail[] {
+  const rows = getDb()
+    .prepare(
+      "SELECT id FROM eval_experiments WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
+    )
+    .all(projectId, Math.min(Math.max(limit, 1), 30)) as Array<{ id: string }>;
+  return rows
+    .map((row) => getEvalExperimentDetail(row.id))
+    .filter((row): row is EvalExperimentDetail => Boolean(row));
+}
+
+export function deleteEvalExperiment(id: string) {
+  const detail = getEvalExperimentDetail(id);
+  if (!detail) return;
+  if (
+    detail.variants.some(
+      (variant) =>
+        variant.run_status === "running" ||
+        variant.run_status === "queued" ||
+        variant.run_status === "paused"
+    )
+  ) {
+    throw new Error("有变体正在排队、运行或暂停，请先处理后再删除实验。");
+  }
+  const db = getDb();
+  const remove = db.transaction(() => {
+    db.prepare("DELETE FROM eval_experiments WHERE id = ?").run(id);
+  });
+  remove();
+  for (const variant of detail.variants) {
+    if (!variant.agent_run_id) continue;
+    const run = getAgentRun(variant.agent_run_id);
+    if (run) {
+      deleteAgentRun(run.id);
+    }
+  }
 }
 
 /* ------------------------------- settings ------------------------------- */
