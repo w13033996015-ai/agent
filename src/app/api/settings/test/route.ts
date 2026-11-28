@@ -27,7 +27,7 @@ export async function POST(req: Request) {
         content: "你是一个连接测试助手，只回复「连接成功」。",
       },
       { role: "user", content: "请回复：连接成功" },
-    ]);
+    ], { sessionId: "connection_test" });
     return ok({
       ok: true,
       model: config.model,

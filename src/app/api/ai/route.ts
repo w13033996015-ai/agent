@@ -149,6 +149,7 @@ export async function POST(req: Request) {
         json: true,
         temperature: task === "outline" ? 0.7 : 0.8,
         maxTokens: task === "outline" ? 8192 : config.maxTokens,
+        sessionId: projectId,
       });
       const parsed = extractJson<unknown>(text);
 
@@ -209,7 +210,9 @@ export async function POST(req: Request) {
       return ok({ data: { entries } });
     }
 
-    const stream = await streamChat(config, messages);
+    const stream = await streamChat(config, messages, {
+      sessionId: projectId,
+    });
 
     return new Response(stream, {
       headers: {

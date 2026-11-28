@@ -22,6 +22,28 @@ export function chatEndpoint(baseURL: string): string {
   return `${base}/chat/completions`;
 }
 
+function isOpenCodeGateway(config: AIConfig): boolean {
+  return (
+    config.provider === "opencode-go" ||
+    /(^|\.)opencode\.ai/i.test(config.baseURL || "")
+  );
+}
+
+function sessionHeader(sessionId?: string): string {
+  const base = (sessionId || "noval-studio")
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 80);
+  return base.startsWith("ses_") ? base : `ses_${base}`;
+}
+
+type FetchOptions = {
+  stream?: boolean;
+  json?: boolean;
+  temperature?: number;
+  maxTokens?: number;
+  sessionId?: string;
+};
+
 async function buildUpstreamError(res: Response): Promise<AIError> {
   let detail = "";
   try {
@@ -61,7 +83,7 @@ async function buildUpstreamError(res: Response): Promise<AIError> {
 function requestBody(
   config: AIConfig,
   messages: ChatMessage[],
-  opts: { stream?: boolean; json?: boolean; temperature?: number; maxTokens?: number }
+  opts: FetchOptions
 ) {
   const body: Record<string, unknown> = {
     model: config.model,
@@ -80,19 +102,28 @@ function requestBody(
 async function createFetch(
   config: AIConfig,
   messages: ChatMessage[],
-  opts: { stream?: boolean; json?: boolean; temperature?: number; maxTokens?: number }
+  opts: FetchOptions
 ): Promise<Response> {
   if (!config.apiKey) {
     throw new AIError("尚未填写 API Key，请先前往「设置」配置模型。", 400);
   }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${config.apiKey}`,
+    // OpenCode Go 要求客户端标识自己，而不是使用通用 SDK / HTTP 库的 UA
+    "User-Agent": "NovalStudio/1.0",
+  };
+  if (isOpenCodeGateway(config)) {
+    // Go 要求每个会话使用稳定的 session id，便于路由与 prompt 缓存
+    headers["x-opencode-session"] = sessionHeader(opts.sessionId);
+  }
+
   let res: Response;
   try {
     res = await fetch(chatEndpoint(config.baseURL), {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.apiKey}`,
-      },
+      headers,
       body: JSON.stringify(requestBody(config, messages, opts)),
     });
   } catch {
@@ -101,7 +132,21 @@ async function createFetch(
       502
     );
   }
-  if (!res.ok) throw await buildUpstreamError(res);
+  if (!res.ok) {
+    const error = await buildUpstreamError(res);
+    if (isOpenCodeGateway(config)) {
+      const note =
+        res.status === 401
+          ? "OpenCode Go：请确认 API Key 有效，且属于已订阅 Go 的 workspace。"
+          : res.status === 403
+            ? "OpenCode Go：请确认订阅有效；DeepSeek V4.1 Flash 需在 Console 隐私设置中将区域设为 Global。"
+            : res.status === 429
+              ? "OpenCode Go：额度可能已用完，或触发了 5 小时 / 每周限额。"
+              : "";
+      if (note) error.message = `${error.message}（${note}）`;
+    }
+    throw error;
+  }
   return res;
 }
 
@@ -112,6 +157,7 @@ export async function chatOnce(
     json?: boolean;
     temperature?: number;
     maxTokens?: number;
+    sessionId?: string;
   } = {}
 ): Promise<string> {
   const res = await createFetch(config, messages, opts);
@@ -134,7 +180,7 @@ export async function chatOnce(
 export async function streamChat(
   config: AIConfig,
   messages: ChatMessage[],
-  opts: { temperature?: number; maxTokens?: number } = {}
+  opts: { temperature?: number; maxTokens?: number; sessionId?: string } = {}
 ): Promise<ReadableStream<Uint8Array>> {
   const res = await createFetch(config, messages, { ...opts, stream: true });
   if (!res.body) {

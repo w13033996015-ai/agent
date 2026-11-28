@@ -121,6 +121,18 @@ export const PROVIDER_PRESETS = [
     hint: "推荐使用 deepseek-chat 进行小说创作，性价比高、文笔稳定。",
   },
   {
+    id: "opencode-go",
+    name: "OpenCode Go",
+    baseURL: "https://opencode.ai/inference/go/openai/v1",
+    models: [
+      "deepseek-v4.1-flash",
+      "deepseek-v4-pro",
+      "glm-5.3",
+      "kimi-k3.1-pro",
+    ],
+    hint: "OpenCode Go 订阅专用网关，需使用 Console 中 Go 订阅对应的 API Key；DeepSeek V4.1 Flash 需在隐私设置中将区域设为 Global。",
+  },
+  {
     id: "openai",
     name: "OpenAI",
     baseURL: "https://api.openai.com/v1",

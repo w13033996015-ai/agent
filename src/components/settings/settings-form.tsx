@@ -34,6 +34,7 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
   const preset =
     PROVIDER_PRESETS.find((p) => p.id === form.provider) ||
     PROVIDER_PRESETS[PROVIDER_PRESETS.length - 1];
+  const isGo = form.provider === "opencode-go";
 
   function update<K extends keyof AIConfig>(key: K, value: AIConfig[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -161,6 +162,43 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
           </div>
 
           <div className="space-y-4">
+            {isGo ? (
+              <div className="rounded-xl border border-gold/30 bg-gold-wash/55 p-3.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#6f5728]">
+                  <KeyRound className="h-3.5 w-3.5" />
+                  OpenCode Go 接入说明
+                </p>
+                <ol className="mt-2 space-y-1 pl-4 text-[10px] leading-5 text-ink-soft [list-style:decimal]">
+                  <li>
+                    在 OpenCode Console 订阅 Go，并创建 Personal API Key（
+                    <code className="font-mono">oc_sk_...</code>）。
+                  </li>
+                  <li>
+                    Console → Settings → Privacy → Regions，把 DeepSeek V4.1
+                    Flash 设为 <strong>Global</strong>。
+                  </li>
+                  <li>
+                    本应用会自动附加 OpenCode Go 要求的{" "}
+                    <code className="font-mono">x-opencode-session</code> 与
+                    <code className="ml-1 font-mono">NovalStudio</code> User-Agent。
+                  </li>
+                </ol>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <a
+                    href="https://opencode.ai/console/go"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] font-medium text-[#7c622f] underline decoration-gold/40 underline-offset-4 hover:decoration-gold"
+                  >
+                    打开 OpenCode Console
+                  </a>
+                  <span className="text-[9px] leading-4 text-ink-mute">
+                    Go 官方定位为编码 Agent 流量，个人创作可用，不建议作为公开产品后端。
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
             <div>
               <label className="label" htmlFor="base-url">
                 Base URL
@@ -185,7 +223,7 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
                   type={showKey ? "text" : "password"}
                   value={form.apiKey}
                   onChange={(e) => update("apiKey", e.target.value)}
-                  placeholder="sk-..."
+                  placeholder={isGo ? "oc_sk_..." : "sk-..."}
                   autoComplete="off"
                   className="field pr-10 font-mono !text-xs"
                 />
@@ -329,25 +367,50 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gold/25 bg-gold-wash/50 p-5">
-          <h3 className="serif text-sm font-semibold text-[#6f5728]">
-            DeepSeek 快速上手
-          </h3>
-          <ol className="mt-3 space-y-2 text-[11px] leading-5 text-ink-soft">
-            <li>1. 前往 platform.deepseek.com 注册并创建 API Key。</li>
-            <li>2. Base URL 保持 https://api.deepseek.com。</li>
-            <li>3. 模型选择 deepseek-chat，温度建议 0.8–0.9。</li>
-            <li>4. 点击「测试连接」确认可用后保存。</li>
-          </ol>
-          <a
-            href="https://platform.deepseek.com/api_keys"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-[#7c622f] underline decoration-gold/40 underline-offset-4 hover:decoration-gold"
-          >
-            打开 DeepSeek 开放平台
-          </a>
-        </div>
+        {isGo ? (
+          <div className="rounded-2xl border border-gold/25 bg-gold-wash/50 p-5">
+            <h3 className="serif text-sm font-semibold text-[#6f5728]">
+              OpenCode Go · 使用提示
+            </h3>
+            <ul className="mt-3 space-y-2 text-[11px] leading-5 text-ink-soft">
+              <li>· 使用 Go 订阅额度，无需再单独购买 DeepSeek API。</li>
+              <li>· DeepSeek V4.1 Flash 需在 Console 隐私设置中启用 Global。</li>
+              <li>· 本应用会自动附加 Go 所需的会话头与客户端标识。</li>
+              <li>· 额度在 Console 查看，5 小时 / 每周 / 每月均有上限。</li>
+            </ul>
+            <a
+              href="https://opencode.ai/console/go"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-[#7c622f] underline decoration-gold/40 underline-offset-4 hover:decoration-gold"
+            >
+              查看 Go 额度与模型
+            </a>
+            <p className="mt-2 border-t border-gold/20 pt-2 text-[9px] leading-4 text-ink-mute">
+              Go 面向编码 Agent 流量，个人创作可用，不建议作为公开产品后端。
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-gold/25 bg-gold-wash/50 p-5">
+            <h3 className="serif text-sm font-semibold text-[#6f5728]">
+              DeepSeek 快速上手
+            </h3>
+            <ol className="mt-3 space-y-2 text-[11px] leading-5 text-ink-soft">
+              <li>1. 前往 platform.deepseek.com 注册并创建 API Key。</li>
+              <li>2. Base URL 保持 https://api.deepseek.com。</li>
+              <li>3. 模型选择 deepseek-chat，温度建议 0.8–0.9。</li>
+              <li>4. 点击「测试连接」确认可用后保存。</li>
+            </ol>
+            <a
+              href="https://platform.deepseek.com/api_keys"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-[#7c622f] underline decoration-gold/40 underline-offset-4 hover:decoration-gold"
+            >
+              打开 DeepSeek 开放平台
+            </a>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-line bg-card/50 p-5">
           <h3 className="serif text-sm font-semibold text-ink">写作小贴士</h3>

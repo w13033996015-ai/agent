@@ -55,6 +55,21 @@ npm run dev
 
 推荐参数：温度 `0.8–0.9`，单次最大输出 `4096–8192`。章节生成约 3000 字，若经常截断可提升到 8192，或在编辑器里用「续写」分段完成。
 
+### 使用 OpenCode Go 订阅
+
+如果你已有 OpenCode Go（$10/月）订阅，可以直接使用其中的 DeepSeek V4.1 Flash，无需单独购买 DeepSeek API：
+
+- 服务商：`OpenCode Go`
+- Base URL：`https://opencode.ai/inference/go/openai/v1`
+- 模型：`deepseek-v4.1-flash`
+- API Key：OpenCode Console → Account → Personal API keys 创建的 `oc_sk_...`
+
+还需要在 OpenCode Console → Settings → Privacy → Regions 中，把 **DeepSeek V4.1 Flash** 的区域设为 **Global**。
+
+应用会自动附加 Go 网关要求的 `x-opencode-session` 会话头与 `NovalStudio` User-Agent，并为同一部作品保持稳定会话，便于路由与 prompt 缓存。
+
+注意：OpenCode Go 官方定位是编码 Agent 的流量，并会监控异常使用。个人写作、量不大的情况下可以使用，但不建议把本项目对外开放并依赖 Go 作为正式 API；对外产品请使用 DeepSeek 官方 API 或其他兼容服务商。
+
 ### 本地模拟模型（无需 API Key）
 
 仓库内附带一个仅用于开发演示的模拟服务，可完整跑通流式写作、结构化大纲与人物生成：

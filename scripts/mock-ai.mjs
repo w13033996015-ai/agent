@@ -352,7 +352,7 @@ const server = http.createServer(async (req, res) => {
   const content = replyFor(prompt, wantsJson);
 
   console.log(
-    `[mock-ai] stream=${Boolean(data.stream)} json=${wantsJson} model=${data.model || "-"} prompt=${prompt.length} chars`
+    `[mock-ai] stream=${Boolean(data.stream)} json=${wantsJson} model=${data.model || "-"} prompt=${prompt.length} chars ua=${req.headers["user-agent"] || "-"} session=${req.headers["x-opencode-session"] || "-"}`
   );
 
   if (data.stream && !wantsJson) {
