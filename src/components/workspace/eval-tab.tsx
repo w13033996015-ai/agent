@@ -50,13 +50,13 @@ type UsageData = {
 };
 
 const KIND_LABEL: Record<string, string> = {
-  director_plan: "导演策划",
-  director_write: "导演写作",
-  director_review: "导演审稿",
+  director_plan: "自动写作策划",
+  director_write: "自动写作正文",
+  director_review: "自动写作审稿",
   continuity: "章节审稿",
   book_audit: "全书体检",
-  canon_extract: "正史提取",
-  impact: "影响分析",
+  canon_extract: "设定事实提取",
+  impact: "改动影响检查",
   revision_suggest: "修订建议",
 };
 

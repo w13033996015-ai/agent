@@ -1,7 +1,6 @@
 "use client";
 
 import { ChapterModal } from "@/components/workspace/chapter-modal";
-import { GenerateOutlineModal } from "@/components/workspace/generate-outline";
 import { SectionTitle, StatusBadge } from "@/components/workspace/shared";
 import { RevisionModal } from "@/components/editor/revision-modal";
 import {
@@ -25,7 +24,6 @@ import {
   MessageSquarePlus,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -43,7 +41,6 @@ export function OutlineTab({
   onChanged: () => void;
 }) {
   const { project, volumes, chapters } = data;
-  const [generateOpen, setGenerateOpen] = useState(false);
   const [volumeModal, setVolumeModal] = useState<{
     open: boolean;
     volume?: Volume;
@@ -59,7 +56,6 @@ export function OutlineTab({
   const [deleting, setDeleting] = useState(false);
   const { toast } = useToast();
 
-  const hasContent = chapters.some((c) => c.word_count > 0);
   const wordCount = chapters.reduce((sum, c) => sum + c.word_count, 0);
   const doneCount = chapters.filter((c) => c.status === "done").length;
 
@@ -151,14 +147,6 @@ export function OutlineTab({
         description="先把故事走一遍：每一章写清场景、冲突、转折与钩子，AI 才能真正替你动笔。"
         action={
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setGenerateOpen(true)}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-gold" />
-              AI 生成大纲
-            </Button>
             <Button
               size="sm"
               variant="secondary"
@@ -324,38 +312,19 @@ export function OutlineTab({
         <EmptyState
           icon={<ListTree className="h-5 w-5" />}
           title="故事还没有骨架"
-          description="可以自己一卷一章地搭，也可以把想法交给 AI，先生成一份分卷分章大纲，再逐章打磨。"
+          description="可以自己一卷一章地搭，也可以去「批量生成」让 AI 先给一份分卷分章大纲，再逐章打磨。"
           action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setGenerateOpen(true)}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-gold" />
-                让 AI 生成大纲
-              </Button>
-              <Button
-                size="sm"
-                variant="seal"
-                onClick={() => setChapterModal({ open: true })}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                手写第一章
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              variant="seal"
+              onClick={() => setChapterModal({ open: true })}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              手写第一章
+            </Button>
           }
         />
       )}
-
-      <GenerateOutlineModal
-        open={generateOpen}
-        onClose={() => setGenerateOpen(false)}
-        projectId={project.id}
-        hasKey={hasKey}
-        hasContent={hasContent}
-        onApplied={onChanged}
-      />
 
       <VolumeModal
         open={volumeModal.open}

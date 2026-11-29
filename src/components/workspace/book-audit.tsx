@@ -120,7 +120,7 @@ export function BookAuditModal({
               一次检查整部作品，而不只是当前章
             </p>
             <p className="mt-1 text-[10px] leading-5 text-ink-mute">
-              它读取全部章节大纲、前情摘要、正史事实、人物状态和未回收剧情线。
+              它读取全部章节大纲、剧情摘要、设定事实、人物状态和未回收剧情线。
               体检不会修改正文，只给出问题清单。
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5 text-[9px] text-ink-mute">
@@ -138,10 +138,10 @@ export function BookAuditModal({
                     : "bg-jade-wash text-jade"
                 )}
               >
-                已归档 {archived.length}/{doneChapters.length}
+                已记入 {archived.length}/{doneChapters.length}
               </span>
               <span className="rounded bg-paper-deep/70 px-1.5 py-0.5">
-                正史事实 {canonFactCount}
+                设定事实 {canonFactCount}
               </span>
               <span className="rounded bg-paper-deep/70 px-1.5 py-0.5">
                 剧情线 {canonThreadCount}
@@ -167,8 +167,8 @@ export function BookAuditModal({
 
         {canonFactCount === 0 ? (
           <p className="mt-2.5 rounded-lg bg-gold-wash/60 px-2.5 py-2 text-[9px] leading-4 text-[#7c622f]">
-            当前正史还是空的。体检主要依据全书大纲与前情摘要，可能有漏检。
-            建议先在章节编辑器里「审稿 → 沉淀正史」。
+            当前设定事实库还是空的。体检主要依据全书大纲与剧情摘要，可能有漏检。
+            建议先在章节编辑器里「审稿 → 记入设定」。
           </p>
         ) : null}
       </div>

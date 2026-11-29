@@ -280,7 +280,7 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
                 className="field font-mono !text-xs"
               />
               <p className="mt-1.5 text-[10px] leading-5 text-ink-mute">
-                用于连续性审稿、全书体检、正史提取、影响分析与导演审稿。
+                用于连续性审稿、全书体检、设定事实提取、改动影响检查与自动写作审稿。
                 可以填同网关下更稳的模型；留空则使用写作模型。
               </p>
             </div>

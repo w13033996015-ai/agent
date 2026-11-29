@@ -30,6 +30,9 @@ export async function PATCH(req: Request, { params }: Params) {
     for (const key of ["title", "summary", "content", "recap"]) {
       if (body[key] !== undefined) patch[key] = str(body[key]);
     }
+    if (body.confirm_recap === true) {
+      patch.recap_stale = 0;
+    }
     if (patch.title !== undefined && !String(patch.title).trim()) {
       return fail("章节名不能为空。");
     }
@@ -49,7 +52,11 @@ export async function PATCH(req: Request, { params }: Params) {
     }
 
     updateChapter(id, patch);
-    return ok({ success: true });
+    const updated = getChapter(id);
+    return ok({
+      success: true,
+      recap_stale: updated?.recap_stale ?? 0,
+    });
   } catch (error) {
     return jsonError(error, "保存章节失败。");
   }

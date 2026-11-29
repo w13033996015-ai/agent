@@ -114,7 +114,7 @@ export function OverviewTab({
           label="长期记忆"
           value={`${memoryCount}`}
           suffix="章"
-          hint="已沉淀前情记忆，供 AI 续写调用"
+          hint="已保存剧情摘要，供 AI 续写调用"
         />
       </div>
 

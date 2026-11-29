@@ -1,6 +1,5 @@
 "use client";
 
-import { GenerateEntriesModal } from "@/components/workspace/generate-entries";
 import { SectionTitle } from "@/components/workspace/shared";
 import {
   Badge,
@@ -15,7 +14,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -23,18 +21,15 @@ import { useEffect, useMemo, useState } from "react";
 
 export function CharactersTab({
   data,
-  hasKey,
   onChanged,
 }: {
   data: WorkspaceData;
-  hasKey: boolean;
   onChanged: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<{ open: boolean; character?: Character }>({
     open: false,
   });
-  const [generateOpen, setGenerateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Character | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { toast } = useToast();
@@ -83,24 +78,14 @@ export function CharactersTab({
         title="人物档案"
         description="欲望、弱点与秘密，是人物开始行动的地方。AI 会依据这些档案保持人物言行一致。"
         action={
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setGenerateOpen(true)}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-gold" />
-              AI 生成
-            </Button>
-            <Button
-              size="sm"
-              variant="seal"
-              onClick={() => setModal({ open: true })}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建角色
-            </Button>
-          </>
+          <Button
+            size="sm"
+            variant="seal"
+            onClick={() => setModal({ open: true })}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            新建角色
+          </Button>
         }
       />
 
@@ -186,24 +171,14 @@ export function CharactersTab({
           }
           action={
             characters.length ? undefined : (
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setGenerateOpen(true)}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-gold" />
-                  AI 生成角色组
-                </Button>
-                <Button
-                  size="sm"
-                  variant="seal"
-                  onClick={() => setModal({ open: true })}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  手写角色
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                variant="seal"
+                onClick={() => setModal({ open: true })}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                手写角色
+              </Button>
             )
           }
         />
@@ -215,15 +190,6 @@ export function CharactersTab({
         projectId={project.id}
         onClose={() => setModal({ open: false })}
         onSaved={onChanged}
-      />
-
-      <GenerateEntriesModal
-        open={generateOpen}
-        onClose={() => setGenerateOpen(false)}
-        projectId={project.id}
-        kind="characters"
-        hasKey={hasKey}
-        onApplied={onChanged}
       />
 
       <ConfirmDialog

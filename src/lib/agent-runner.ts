@@ -362,7 +362,7 @@ async function runPlan(run: AgentRun): Promise<StepResult> {
 async function runWrite(run: AgentRun): Promise<StepResult> {
   const chapter = requireChapter(run);
   if (chapter.status === "done") {
-    throw new Error("本章已完稿，导演模式不能直接重写。请先把状态改为草稿。");
+    throw new Error("本章已完稿，自动写作模式不能直接重写。请先把状态改为草稿。");
   }
   const existing = chapter.content.trim();
   if (existing && !run.options.overwrite) {
@@ -373,8 +373,8 @@ async function runWrite(run: AgentRun): Promise<StepResult> {
     (step) => step.step_key === "plan"
   )?.output;
   const instruction = plan
-    ? `【总导演的本章拍摄计划】\n${plan}\n\n请严格按这份计划写出本章完整正文，同时遵守本章大纲与正史。`
-    : "请严格按本章大纲与正史，写出本章完整正文。";
+    ? `【自动写作的本章拍摄计划】\n${plan}\n\n请严格按这份计划写出本章完整正文，同时遵守本章大纲与设定事实库。`
+    : "请严格按本章大纲与设定事实库，写出本章完整正文。";
 
   const config = writingConfigForRun(run);
   const { messages } = buildMessages({
@@ -399,7 +399,7 @@ async function runWrite(run: AgentRun): Promise<StepResult> {
   }
 
   if (existing && run.mode !== "eval") {
-    createVersion(chapter.id, "导演模式自动重写前快照");
+    createVersion(chapter.id, "自动写作模式自动重写前快照");
   }
   updateChapter(chapter.id, { content, status: "drafting" });
 
@@ -501,7 +501,7 @@ async function runAnnotate(run: AgentRun): Promise<StepResult> {
     const quote = issue.quote && content.includes(issue.quote) ? issue.quote : "";
     const offset = quote ? content.indexOf(quote) : -1;
     const noteParts = [
-      `【总导演审稿 · ${SEVERITY_LABEL[issue.severity] || "中"}】${
+      `【自动写作审稿 · ${SEVERITY_LABEL[issue.severity] || "中"}】${
         issue.issue
       }`,
     ];

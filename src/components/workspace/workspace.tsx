@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { EntriesTab } from "./entries-tab";
 import { CharactersTab } from "./characters-tab";
@@ -29,9 +29,11 @@ import { ChaptersTab } from "./chapters-tab";
 import { CanonTab } from "./canon-tab";
 import { DirectorTab } from "./director-tab";
 import { EvalTab } from "./eval-tab";
+import { BulkGenerateTab } from "./bulk-generate";
 
 export type WorkspaceTab =
   | "overview"
+  | "batch"
   | "director"
   | "eval"
   | "entries"
@@ -40,15 +42,20 @@ export type WorkspaceTab =
   | "outline"
   | "chapters";
 
-const TABS: Array<{ id: WorkspaceTab; label: string }> = [
+const TABS: Array<{
+  id: WorkspaceTab;
+  label: string;
+  advancedOnly?: boolean;
+}> = [
   { id: "overview", label: "概览" },
-  { id: "director", label: "导演" },
-  { id: "eval", label: "评测" },
+  { id: "batch", label: "批量生成" },
   { id: "entries", label: "设定" },
   { id: "characters", label: "角色" },
-  { id: "canon", label: "正史" },
+  { id: "canon", label: "设定事实库" },
   { id: "outline", label: "大纲" },
   { id: "chapters", label: "章节" },
+  { id: "director", label: "自动写作", advancedOnly: true },
+  { id: "eval", label: "评测", advancedOnly: true },
 ];
 
 export function Workspace({
@@ -77,13 +84,36 @@ export function Workspace({
   const [metaOpen, setMetaOpen] = useState(false);
   const [chapterOpen, setChapterOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [uiMode, setUiMode] = useState<"simple" | "advanced">(
+    initialTab === "director" || initialTab === "eval" ? "advanced" : "simple"
+  );
   const router = useRouter();
+
+  useEffect(() => {
+    if (initialTab === "director" || initialTab === "eval") return;
+    const saved = window.localStorage.getItem("noval-ui-mode");
+    if (saved === "simple" || saved === "advanced") {
+      setUiMode(saved);
+    }
+  }, [initialTab]);
+
+  function changeMode(next: "simple" | "advanced") {
+    setUiMode(next);
+    window.localStorage.setItem("noval-ui-mode", next);
+    if (
+      next === "simple" &&
+      (tab === "director" || tab === "eval")
+    ) {
+      setTab("overview");
+    }
+  }
 
   const totalWords = chapters.reduce((sum, c) => sum + c.word_count, 0);
   const doneCount = chapters.filter((c) => c.status === "done").length;
 
   const counts: Record<WorkspaceTab, number | null> = {
     overview: null,
+    batch: null,
     director: null,
     eval: null,
     entries: entries.length,
@@ -92,6 +122,10 @@ export function Workspace({
     outline: chapters.length,
     chapters: chapters.length,
   };
+
+  const visibleTabs = TABS.filter(
+    (item) => !item.advancedOnly || uiMode === "advanced"
+  );
 
   function onChapterCreated() {
     router.refresh();
@@ -199,42 +233,69 @@ export function Workspace({
       </div>
 
       <div className="sticky top-16 z-30 border-y border-line/70 bg-paper/88 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-1 overflow-x-auto px-4 sm:px-6 lg:px-10">
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setTab(item.id)}
-              className={`relative inline-flex h-12 shrink-0 cursor-pointer items-center gap-1.5 px-3.5 text-xs font-medium transition ${
-                tab === item.id
-                  ? "text-cinnabar-dark"
-                  : "text-ink-soft hover:text-ink"
-              }`}
-            >
-              {item.label}
-              {counts[item.id] !== null ? (
-                <span
-                  className={`rounded px-1 py-0.5 text-[9px] ${
-                    tab === item.id
-                      ? "bg-cinnabar-wash text-cinnabar-dark"
-                      : "bg-ink/5 text-ink-mute"
+        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 px-4 sm:px-6 lg:px-10">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {visibleTabs.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`relative inline-flex h-12 shrink-0 cursor-pointer items-center gap-1.5 px-3.5 text-xs font-medium transition ${
+                  tab === item.id
+                    ? "text-cinnabar-dark"
+                    : "text-ink-soft hover:text-ink"
+                }`}
+              >
+                {item.label}
+                {counts[item.id] !== null ? (
+                  <span
+                    className={`rounded px-1 py-0.5 text-[9px] ${
+                      tab === item.id
+                        ? "bg-cinnabar-wash text-cinnabar-dark"
+                        : "bg-ink/5 text-ink-mute"
+                    }`}
+                  >
+                    {counts[item.id]}
+                  </span>
+                ) : null}
+                {tab === item.id ? (
+                  <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-cinnabar" />
+                ) : null}
+              </button>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-2 border-l border-line/60 pl-2">
+            <div className="flex items-center gap-0.5 rounded-lg bg-paper-deep/60 p-0.5">
+              {[
+                { id: "simple" as const, label: "简单" },
+                { id: "advanced" as const, label: "高级" },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => changeMode(item.id)}
+                  title={
+                    item.id === "simple"
+                      ? "只显示日常写作功能"
+                      : "显示自动写作与评测"
+                  }
+                  className={`h-6 cursor-pointer rounded-md px-2 text-[9px] transition ${
+                    uiMode === item.id
+                      ? "bg-card text-ink shadow-sm"
+                      : "text-ink-mute hover:text-ink"
                   }`}
                 >
-                  {counts[item.id]}
-                </span>
-              ) : null}
-              {tab === item.id ? (
-                <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-cinnabar" />
-              ) : null}
-            </button>
-          ))}
-          <span className="ml-auto hidden items-center gap-1.5 pr-1 text-[10px] text-ink-mute lg:flex">
-            <Feather className="h-3 w-3" />
-            {hasKey
-              ? reviewModel && reviewModel !== model
-                ? `写作 ${model} · 审稿 ${reviewModel}`
-                : `写作引擎 · ${model}`
-              : "等待配置模型"}
-          </span>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <span className="hidden items-center gap-1.5 pr-1 text-[10px] text-ink-mute xl:flex">
+              <Feather className="h-3 w-3" />
+              {hasKey
+                ? reviewModel && reviewModel !== model
+                  ? `写作 ${model} · 审稿 ${reviewModel}`
+                  : `写作引擎 · ${model}`
+                : "等待配置模型"}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -246,6 +307,14 @@ export function Workspace({
               onNavigate={setTab}
               onCreateChapter={() => setChapterOpen(true)}
               onEditProject={() => setMetaOpen(true)}
+            />
+          ) : null}
+          {tab === "batch" ? (
+            <BulkGenerateTab
+              projectId={project.id}
+              hasKey={hasKey}
+              hasContent={chapters.some((chapter) => chapter.word_count > 0)}
+              onChanged={() => router.refresh()}
             />
           ) : null}
           {tab === "director" ? (
@@ -274,14 +343,12 @@ export function Workspace({
           {tab === "entries" ? (
             <EntriesTab
               data={data}
-              hasKey={hasKey}
               onChanged={() => router.refresh()}
             />
           ) : null}
           {tab === "characters" ? (
             <CharactersTab
               data={data}
-              hasKey={hasKey}
               onChanged={() => router.refresh()}
             />
           ) : null}
@@ -320,6 +387,7 @@ export function Workspace({
         projectTitle={project.title}
         hasKey={hasKey}
         model={model}
+        onChanged={() => router.refresh()}
       />
       <ChapterModal
         open={chapterOpen}

@@ -1,7 +1,9 @@
 "use client";
 
 import { Button, Modal } from "@/components/ui";
+import { ChangeProposalModal } from "@/components/workspace/change-proposal-modal";
 import { AIMessage, streamAI } from "@/lib/client-ai";
+import { ProjectChangeProposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   BookOpen,
@@ -10,6 +12,7 @@ import {
   Send,
   Sparkles,
   Square,
+  Wand2,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -29,6 +32,7 @@ export function StoryConsultant({
   projectTitle,
   hasKey,
   model,
+  onChanged,
 }: {
   open: boolean;
   onClose: () => void;
@@ -36,11 +40,15 @@ export function StoryConsultant({
   projectTitle: string;
   hasKey: boolean;
   model: string;
+  onChanged?: () => void;
 }) {
   const [messages, setMessages] = useState<AIMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [proposal, setProposal] = useState<ProjectChangeProposal | null>(null);
+  const [proposalOpen, setProposalOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
@@ -124,12 +132,44 @@ export function StoryConsultant({
     stickRef.current = true;
   }
 
+  async function extractChanges() {
+    if (!messages.length || streaming) return;
+    if (!hasKey) {
+      setError("请先在「设置」中配置模型，才能整理项目变更。");
+      return;
+    }
+    setExtracting(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/projects/${projectId}/changes/extract`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          history: messages.map((message) => ({
+            role: message.role,
+            content: message.content,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "整理变更失败");
+      setProposal(data.proposal as ProjectChangeProposal);
+      setProposalOpen(true);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "整理变更失败");
+    } finally {
+      setExtracting(false);
+    }
+  }
+
   const bookTitle = projectTitle
     .replace(/^《\s*/, "")
     .replace(/\s*》$/, "");
 
   return (
-    <Modal
+    <>
+      <Modal
       open={open}
       onClose={onClose}
       title="故事顾问"
@@ -196,13 +236,23 @@ export function StoryConsultant({
             全书视角 · {hasKey ? model : "未配置模型"}
           </span>
           {messages.length ? (
-            <button
-              onClick={clear}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-[9px] text-ink-mute hover:bg-paper-deep hover:text-ink"
-            >
-              <Eraser className="h-2.5 w-2.5" />
-              清空对话
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => void extractChanges()}
+                disabled={extracting || streaming}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-cinnabar-wash px-2 py-1 text-[9px] font-medium text-cinnabar-dark transition hover:bg-[#f0ddd5] disabled:opacity-50"
+              >
+                <Wand2 className="h-2.5 w-2.5" />
+                {extracting ? "整理中…" : "整理为项目变更"}
+              </button>
+              <button
+                onClick={clear}
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-[9px] text-ink-mute hover:bg-paper-deep hover:text-ink"
+              >
+                <Eraser className="h-2.5 w-2.5" />
+                清空对话
+              </button>
+            </div>
           ) : null}
         </div>
 
@@ -288,5 +338,16 @@ export function StoryConsultant({
         </p>
       </div>
     </Modal>
+    <ChangeProposalModal
+      open={proposalOpen}
+      onClose={() => setProposalOpen(false)}
+      projectId={projectId}
+      proposal={proposal}
+      onApplied={() => {
+        setProposalOpen(false);
+        onChanged?.();
+      }}
+    />
+    </>
   );
 }

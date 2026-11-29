@@ -1,6 +1,5 @@
 "use client";
 
-import { GenerateEntriesModal } from "@/components/workspace/generate-entries";
 import { SectionTitle } from "@/components/workspace/shared";
 import {
   Button,
@@ -12,23 +11,14 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { ENTRY_CATEGORIES, Entry, WorkspaceData } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import {
-  Globe2,
-  Pencil,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Globe2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 export function EntriesTab({
   data,
-  hasKey,
   onChanged,
 }: {
   data: WorkspaceData;
-  hasKey: boolean;
   onChanged: () => void;
 }) {
   const [category, setCategory] = useState<string>("全部");
@@ -36,7 +26,6 @@ export function EntriesTab({
   const [modal, setModal] = useState<{ open: boolean; entry?: Entry }>({
     open: false,
   });
-  const [generateOpen, setGenerateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Entry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { toast } = useToast();
@@ -83,24 +72,14 @@ export function EntriesTab({
         title="世界观设定"
         description="地点、势力、规则与历史。AI 写作时会自动读取这些内容，保持世界一致。"
         action={
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setGenerateOpen(true)}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-gold" />
-              AI 生成
-            </Button>
-            <Button
-              size="sm"
-              variant="seal"
-              onClick={() => setModal({ open: true })}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建设定
-            </Button>
-          </>
+          <Button
+            size="sm"
+            variant="seal"
+            onClick={() => setModal({ open: true })}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            新建设定
+          </Button>
         }
       />
 
@@ -209,24 +188,14 @@ export function EntriesTab({
           }
           action={
             entries.length ? undefined : (
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setGenerateOpen(true)}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-gold" />
-                  AI 生成草案
-                </Button>
-                <Button
-                  size="sm"
-                  variant="seal"
-                  onClick={() => setModal({ open: true })}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  手写一条
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                variant="seal"
+                onClick={() => setModal({ open: true })}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                手写一条
+              </Button>
             )
           }
         />
@@ -238,15 +207,6 @@ export function EntriesTab({
         projectId={project.id}
         onClose={() => setModal({ open: false })}
         onSaved={onChanged}
-      />
-
-      <GenerateEntriesModal
-        open={generateOpen}
-        onClose={() => setGenerateOpen(false)}
-        projectId={project.id}
-        kind="world"
-        hasKey={hasKey}
-        onApplied={onChanged}
       />
 
       <ConfirmDialog

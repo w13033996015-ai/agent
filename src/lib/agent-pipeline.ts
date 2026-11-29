@@ -13,7 +13,7 @@ export function agentStepSeeds(
   if (mode === "eval") {
     return [
       { stepKey: "restore", title: "恢复评测基线", role: "评测" },
-      { stepKey: "plan", title: "策划本章节拍", role: "总导演" },
+      { stepKey: "plan", title: "策划本章节拍", role: "自动写作" },
       { stepKey: "write", title: "起草本章正文", role: "写作" },
       { stepKey: "review", title: "连续性审稿", role: "审稿" },
       { stepKey: "collect", title: "收集评测指标", role: "评测" },
@@ -31,7 +31,7 @@ export function agentStepSeeds(
   }
   if (mode === "review") return reviewSteps;
   return [
-    { stepKey: "plan", title: "策划本章节拍", role: "总导演" },
+    { stepKey: "plan", title: "策划本章节拍", role: "自动写作" },
     { stepKey: "write", title: "起草本章正文", role: "写作" },
     ...reviewSteps,
   ];

@@ -104,6 +104,7 @@ function initDb(db: Database.Database) {
       summary TEXT NOT NULL DEFAULT '',
       content TEXT NOT NULL DEFAULT '',
       recap TEXT NOT NULL DEFAULT '',
+      recap_stale INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'outline',
       sort_order INTEGER NOT NULL DEFAULT 0,
       word_count INTEGER NOT NULL DEFAULT 0,
@@ -322,7 +323,7 @@ function initDb(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_eval_batches_project ON eval_batches(project_id, created_at);
   `);
 
-  // 轻量迁移：为旧数据库补上前情记忆字段
+  // 轻量迁移：为旧数据库补上剧情摘要字段
   const chapterCols = db
     .prepare("PRAGMA table_info(chapters)")
     .all() as Array<{ name: string }>;
@@ -331,6 +332,11 @@ function initDb(db: Database.Database) {
   }
   if (!chapterCols.some((column) => column.name === "canon_at")) {
     db.exec("ALTER TABLE chapters ADD COLUMN canon_at TEXT");
+  }
+  if (!chapterCols.some((column) => column.name === "recap_stale")) {
+    db.exec(
+      "ALTER TABLE chapters ADD COLUMN recap_stale INTEGER NOT NULL DEFAULT 0"
+    );
   }
 
   // 轻量迁移：作品回收站（软删除）
@@ -341,7 +347,7 @@ function initDb(db: Database.Database) {
     db.exec("ALTER TABLE projects ADD COLUMN deleted_at TEXT");
   }
 
-  // 轻量迁移：记录批注由哪次导演任务生成，便于重跑时清理
+  // 轻量迁移：记录批注由哪次自动写作任务生成，便于重跑时清理
   const revisionCols = db
     .prepare("PRAGMA table_info(revisions)")
     .all() as Array<{ name: string }>;
@@ -752,7 +758,7 @@ export function deleteVolume(id: string) {
 export function listChapters(projectId: string): ChapterMeta[] {
   return getDb()
     .prepare(
-      `SELECT id, project_id, volume_id, title, summary, recap, status, sort_order, word_count, canon_at, created_at, updated_at
+      `SELECT id, project_id, volume_id, title, summary, recap, recap_stale, status, sort_order, word_count, canon_at, created_at, updated_at
        FROM chapters WHERE project_id = ? ORDER BY sort_order, created_at`
     )
     .all(projectId) as ChapterMeta[];
@@ -811,6 +817,7 @@ export function updateChapter(
       "title" | "summary" | "content" | "recap" | "volume_id" | "status"
     > & {
       sort_order: number;
+      recap_stale?: number;
     }
   >
 ) {
@@ -837,9 +844,28 @@ export function updateChapter(
     sets.push("word_count = ?");
     values.push(countWords(patch.content));
     if (patch.content !== existing.content) {
-      // 正文发生实质变化后，之前的正史归档不再对应当前内容，需要重新沉淀。
+      // 正文发生实质变化后，之前的设定记入不再对应当前内容，需要重新记入。
       sets.push("canon_at = NULL");
     }
+  }
+
+  let recapStale: number | undefined;
+  if (
+    patch.content !== undefined &&
+    patch.content !== existing.content &&
+    existing.recap.trim()
+  ) {
+    recapStale = 1;
+  }
+  if (patch.recap !== undefined && patch.recap !== existing.recap) {
+    recapStale = 0;
+  }
+  if (patch.recap_stale !== undefined) {
+    sets.push("recap_stale = ?");
+    values.push(patch.recap_stale);
+  } else if (recapStale !== undefined) {
+    sets.push("recap_stale = ?");
+    values.push(recapStale);
   }
   if (!sets.length) return;
   sets.push("updated_at = ?");
@@ -1350,7 +1376,7 @@ export function markChapterCanon(chapterId: string, recap?: string) {
   if (recap && recap.trim()) {
     getDb()
       .prepare(
-        "UPDATE chapters SET recap = ?, canon_at = ?, updated_at = ? WHERE id = ?"
+        "UPDATE chapters SET recap = ?, recap_stale = 0, canon_at = ?, updated_at = ? WHERE id = ?"
       )
       .run(recap.trim(), ts, ts, chapterId);
   } else {

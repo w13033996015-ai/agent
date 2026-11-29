@@ -158,6 +158,6 @@ export async function POST(req: Request, { params }: Params) {
       affected,
     });
   } catch (error) {
-    return jsonError(error, "影响分析失败。");
+    return jsonError(error, "改动影响检查失败。");
   }
 }

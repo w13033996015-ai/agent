@@ -153,13 +153,13 @@ export function DirectorTab({
       try {
         const res = await fetch(`/api/projects/${projectId}/runs`);
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "读取导演任务失败");
+        if (!res.ok) throw new Error(data.error || "读取自动写作任务失败");
         setRuns(data.runs || []);
         setUsage(data.usage || null);
         if (!quiet) setError("");
       } catch (err) {
         if (!quiet) {
-          setError(err instanceof Error ? err.message : "读取导演任务失败");
+          setError(err instanceof Error ? err.message : "读取自动写作任务失败");
         }
       } finally {
         if (!quiet) setLoading(false);
@@ -192,11 +192,11 @@ export function DirectorTab({
       if (latest?.status === "completed") {
         toast(
           latest.mode === "full"
-            ? "导演任务完成，正文与修订批注已就绪。"
+            ? "自动写作任务完成，正文与修订批注已就绪。"
             : "审稿完成，问题已整理成修订批注。"
         );
       } else if (latest?.status === "failed") {
-        toast("导演任务失败，请查看步骤错误。", "error");
+        toast("自动写作任务失败，请查看步骤错误。", "error");
       }
     }
     wasActive.current = active;
@@ -232,7 +232,7 @@ export function DirectorTab({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "启动失败");
-      toast("导演任务已启动，可离开本页，任务会继续执行。");
+      toast("自动写作任务已启动，可离开本页，任务会继续执行。");
       await load(true);
       onChanged?.();
     } catch (err) {
@@ -250,7 +250,7 @@ export function DirectorTab({
     if (
       action === "retry" &&
       !window.confirm(
-        "将重置这一步及其之后的步骤并重新执行。导演之前自动生成的修订批注会被重新生成，正文可能被再次重写。继续？"
+        "将重置这一步及其之后的步骤并重新执行。自动写作之前生成的修订批注会被重新生成，正文可能被再次重写。继续？"
       )
     ) {
       return;
@@ -300,7 +300,7 @@ export function DirectorTab({
             </span>
             <div>
               <h2 className="serif text-sm font-semibold text-ink">
-                启动总导演
+                启动自动写作
               </h2>
               <p className="text-[9px] text-ink-mute">
                 策划 → 写作 → 审稿 → 修订批注
@@ -339,7 +339,7 @@ export function DirectorTab({
               <span className="label">模式</span>
               <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-paper-deep/60 p-0.5">
                 {[
-                  { id: "full" as const, label: "完整导演" },
+                  { id: "full" as const, label: "完整流程" },
                   { id: "review" as const, label: "只审稿" },
                 ].map((item) => (
                   <button
@@ -390,7 +390,7 @@ export function DirectorTab({
                   审稿问题转为修订批注
                 </span>
                 <span className="block text-[9px] leading-4 text-ink-mute">
-                  只生成批注，不自动改正文，也不自动写入正史。
+                  只生成批注，不自动改正文，也不自动记入设定。
                 </span>
               </span>
             </label>
@@ -405,11 +405,11 @@ export function DirectorTab({
               </p>
             ) : mode === "review" && !selectedHasContent ? (
               <p className="rounded-lg bg-gold-wash/60 px-2.5 py-2 text-[10px] leading-5 text-[#6f5728]">
-                本章还没有正文，无法只审稿。可以切换到「完整导演」先起草。
+                本章还没有正文，无法只审稿。可以切换到「完整流程」先起草。
               </p>
             ) : (
               <p className="rounded-lg bg-paper-deep/45 px-2.5 py-2 text-[10px] leading-5 text-ink-mute">
-                请先在章节编辑器里保存并关闭本章，避免编辑器的自动保存覆盖导演结果。
+                请先在章节编辑器里保存并关闭本章，避免编辑器的自动保存覆盖自动写作结果。
               </p>
             )}
 
@@ -427,7 +427,7 @@ export function DirectorTab({
               disabled={!canStart}
             >
               {!starting && <Sparkles className="h-3.5 w-3.5" />}
-              开始导演 {selectedChapter ? `《${selectedChapter.title}》` : ""}
+              开始自动写作 {selectedChapter ? `《${selectedChapter.title}》` : ""}
             </Button>
             {!hasKey ? (
               <p className="text-center text-[10px] text-ink-mute">
@@ -450,8 +450,8 @@ export function DirectorTab({
             作者确认门仍然有效
           </p>
           <p className="mt-1.5">
-            导演只负责把正文和问题准备好。修订批注需要你逐条处理，正史归档也需要你在「审稿 →
-            沉淀正史」中确认。
+            自动写作只负责把正文和问题准备好。修订批注需要你逐条处理，记入设定也需要你在「审稿 →
+            记入设定」中确认。
           </p>
         </div>
       </aside>
@@ -497,7 +497,7 @@ export function DirectorTab({
         ) : (
           <EmptyState
             icon={<Clapperboard className="h-5 w-5" />}
-            title="导演还没有开工"
+            title="自动写作还没有开工"
             description="选择一个章节并启动。任务在后台执行，可以切换到别的页签，甚至关闭页面后再回来查看进度。"
           />
         )}
@@ -548,7 +548,7 @@ function RunCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={status.tone}>{status.label}</Badge>
             <span className="text-[9px] text-ink-mute">
-              {run.mode === "full" ? "完整导演" : "只审稿"} ·{" "}
+              {run.mode === "full" ? "完整流程" : "只审稿"} ·{" "}
               {formatDate(run.created_at)}
             </span>
           </div>

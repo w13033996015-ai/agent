@@ -64,6 +64,7 @@ export function ChapterEditor({
   const [title, setTitle] = useState(chapter.title);
   const [content, setContent] = useState(chapter.content);
   const [recap, setRecap] = useState(chapter.recap);
+  const [recapStale, setRecapStale] = useState(Boolean(chapter.recap_stale));
   const [status, setStatus] = useState<ChapterStatus>(chapter.status);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [savedAt, setSavedAt] = useState(chapter.updated_at);
@@ -111,6 +112,9 @@ export function ChapterEditor({
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "保存失败");
+        if (typeof data.recap_stale === "number") {
+          setRecapStale(Boolean(data.recap_stale));
+        }
         if (seq !== seqRef.current) return true;
         savedSnapRef.current = JSON.stringify(payload);
         const latestSnap = JSON.stringify(latestRef.current);
@@ -345,6 +349,28 @@ export function ChapterEditor({
     });
   }
 
+  async function saveRecap(value: string) {
+    setRecap(value);
+    setRecapStale(false);
+    try {
+      const res = await fetch(`/api/chapters/${chapter.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: latestRef.current.content,
+          recap: value,
+          confirm_recap: true,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && typeof data.recap_stale === "number") {
+        setRecapStale(Boolean(data.recap_stale));
+      }
+    } catch {
+      // 自动保存会兜底写入；这里失败不阻断摘要更新
+    }
+  }
+
   async function applyRevisionSuggestion(
     revision: Revision,
     replacement: string
@@ -438,13 +464,21 @@ export function ChapterEditor({
 
         <button
           onClick={() => setSummaryOpen(true)}
-          title="前情记忆（供后续章节使用）"
+          title={
+            recapStale
+              ? "剧情摘要可能已过时，建议重新生成"
+              : "剧情摘要（供后续章节使用）"
+          }
           className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
         >
           <ScrollText className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">记忆</span>
+          <span className="hidden sm:inline">摘要</span>
           {recap ? (
-            <span className="h-1 w-1 rounded-full bg-jade" />
+            <span
+              className={`h-1 w-1 rounded-full ${
+                recapStale ? "bg-gold" : "bg-jade"
+              }`}
+            />
           ) : null}
         </button>
         <button
@@ -473,7 +507,7 @@ export function ChapterEditor({
         </button>
         <button
           onClick={() => setDoctorOpen(true)}
-          title="连续性审稿与正史归档"
+          title="连续性审稿与记入设定"
           className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
         >
           <ShieldCheck className="h-3.5 w-3.5" />
@@ -482,11 +516,11 @@ export function ChapterEditor({
         <Link
           href={`/project/${project.id}?tab=director&chapter=${chapter.id}`}
           onClick={saveBeforeNavigate}
-          title="让总导演策划、起草并审稿本章"
+          title="让自动写作策划、起草并审稿本章"
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
         >
           <Clapperboard className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">导演</span>
+          <span className="hidden sm:inline">自动写作</span>
         </Link>
         <button
           onClick={() => setDrawer("chapters")}
@@ -658,14 +692,14 @@ export function ChapterEditor({
                 )}
                 {recap ? (
                   <span className="hidden items-center gap-1 text-jade lg:inline-flex">
-                    · 前情记忆已沉淀
+                    · 剧情摘要已沉淀
                   </span>
                 ) : content.trim() ? (
                   <button
                     onClick={() => setSummaryOpen(true)}
                     className="hidden text-[10px] text-gold transition hover:underline lg:inline"
                   >
-                    · 生成本章前情记忆
+                    · 生成本章剧情摘要
                   </button>
                 ) : null}
                 <span className="ml-auto hidden text-[9px] text-ink-mute/70 sm:inline">
@@ -736,8 +770,11 @@ export function ChapterEditor({
         chapterId={chapter.id}
         content={content}
         initialRecap={recap}
+        recapStale={recapStale}
         hasKey={hasKey}
-        onSave={setRecap}
+        onSave={(value) => {
+          void saveRecap(value);
+        }}
       />
 
       <VersionsModal
@@ -776,7 +813,10 @@ export function ChapterEditor({
         content={content}
         hasKey={hasKey}
         model={model}
-        onRecapSaved={setRecap}
+        onRecapSaved={(value) => {
+          setRecap(value);
+          setRecapStale(false);
+        }}
         onRevisionCreated={() => setRevisionCount((count) => count + 1)}
       />
     </div>

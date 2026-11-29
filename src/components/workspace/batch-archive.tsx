@@ -224,7 +224,7 @@ export function BatchArchiveModal({
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
       setProgress(
-        `${index + 1}/${items.length} · 正在归档《${item.chapter.title}》`
+        `${index + 1}/${items.length} · 正在记入《${item.chapter.title}》`
       );
       try {
         const facts = item.proposal.facts.filter((_, factIndex) =>
@@ -283,7 +283,7 @@ export function BatchArchiveModal({
     setProgress("");
     setStep("done");
     onFinished();
-    toast(`已归档 ${nextTotals.chapters} 章到正史。`);
+    toast(`已记入 ${nextTotals.chapters} 章到设定事实库。`);
   }
 
   const selectedCount = items.reduce(
@@ -302,8 +302,8 @@ export function BatchArchiveModal({
         if (busy) return;
         onClose();
       }}
-      title="批量归档已完稿章节"
-      description="逐章提取记忆，统一确认后写入正史。不会自动改动正文。"
+      title="批量记入已完稿章节"
+      description="逐章提取记忆，统一确认后记入设定。不会自动改动正文。"
       size="xl"
       footer={
         <Button
@@ -405,7 +405,7 @@ export function BatchArchiveModal({
                           {chapter.title}
                         </span>
                         <span className="mt-0.5 block text-[9px] text-ink-mute">
-                          {formatWords(chapter.word_count)} 字 · 未归档
+                          {formatWords(chapter.word_count)} 字 · 未记入
                         </span>
                         {chapter.summary ? (
                           <span className="mt-1 line-clamp-2 block text-[10px] leading-5 text-ink-soft">
@@ -436,10 +436,10 @@ export function BatchArchiveModal({
             <div className="rounded-xl border border-dashed border-line py-12 text-center">
               <CheckCircle2 className="mx-auto h-5 w-5 text-jade" />
               <p className="serif mt-3 text-sm text-ink-soft">
-                没有待归档的完稿章节
+                没有待记入的完稿章节
               </p>
               <p className="mt-1 text-[10px] text-ink-mute">
-                新完稿的章节会出现在这里；也可以直接打开章节编辑器逐章归档。
+                新完稿的章节会出现在这里；也可以直接打开章节编辑器逐章记入。
               </p>
             </div>
           )}
@@ -526,11 +526,11 @@ export function BatchArchiveModal({
                   }
                   rows={2}
                   className="field mt-2 resize-none !text-[10px] leading-5"
-                  placeholder="本章前情摘要"
+                  placeholder="本章剧情摘要"
                 />
 
                 {item.proposal.facts.length ? (
-                  <Section title="正史事实" count={item.proposal.facts.length}>
+                  <Section title="设定事实" count={item.proposal.facts.length}>
                     {item.proposal.facts.map((fact, index) => {
                       const key = `fact-${index}`;
                       return (
@@ -635,7 +635,7 @@ export function BatchArchiveModal({
               disabled={!items.length}
             >
               <Database className="h-3.5 w-3.5" />
-              确认归档 {items.length} 章
+              确认记入 {items.length} 章
             </Button>
           </div>
         </div>
@@ -646,7 +646,7 @@ export function BatchArchiveModal({
           <Spinner className="h-5 w-5 text-cinnabar" />
           <p className="serif mt-3 text-sm text-ink-soft">{progress}</p>
           <p className="mt-1 text-[10px] text-ink-mute">
-            正在写入正史，请保持页面打开
+            正在记入设定，请保持页面打开
           </p>
         </div>
       ) : null}
@@ -655,10 +655,10 @@ export function BatchArchiveModal({
         <div className="rounded-xl border border-jade/25 bg-jade-wash/50 px-4 py-5">
           <div className="flex items-center gap-2 text-jade">
             <CheckCircle2 className="h-5 w-5" />
-            <p className="serif text-base font-semibold">批量归档完成</p>
+            <p className="serif text-base font-semibold">批量记入完成</p>
           </div>
           <p className="mt-2 text-[11px] leading-6 text-ink-soft">
-            已归档 {totals.chapters} 章：{totals.facts} 条事实、
+            已记入 {totals.chapters} 章：{totals.facts} 条事实、
             {totals.characterStates} 个人物状态、{totals.threads} 条剧情线、
             {totals.timeline} 个时间线事件。
           </p>

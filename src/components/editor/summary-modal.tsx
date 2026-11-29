@@ -13,6 +13,7 @@ export function SummaryModal({
   chapterId,
   content,
   initialRecap,
+  recapStale,
   hasKey,
   onSave,
 }: {
@@ -22,6 +23,7 @@ export function SummaryModal({
   chapterId: string;
   content: string;
   initialRecap: string;
+  recapStale?: boolean;
   hasKey: boolean;
   onSave: (recap: string) => void;
 }) {
@@ -38,7 +40,7 @@ export function SummaryModal({
 
   async function generate() {
     if (!content.trim()) {
-      setError("本章还没有正文，先写一点再生成前情记忆。");
+      setError("本章还没有正文，先写一点再生成剧情摘要。");
       return;
     }
     if (!hasKey) {
@@ -56,7 +58,7 @@ export function SummaryModal({
       });
       if (!result.trim()) throw new Error("模型没有返回内容，请重试。");
       setRecap(result.trim());
-      toast("前情记忆已生成，记得保存。");
+      toast("剧情摘要已生成，记得保存。");
     } catch (err) {
       setError(err instanceof Error ? err.message : "生成失败，请重试。");
     } finally {
@@ -66,7 +68,7 @@ export function SummaryModal({
 
   function save() {
     onSave(recap.trim());
-    toast("前情记忆已保存，后续章节会读到它。");
+    toast("剧情摘要已保存，后续章节会读到它。");
     onClose();
   }
 
@@ -74,8 +76,8 @@ export function SummaryModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="前情记忆"
-      description="用 120–220 字记录本章真正发生的事：人物、冲突、转折与结尾状态。AI 写后续章节时，只会读取这份记忆，而不会读取本章大纲，避免剧透式生成。"
+      title="剧情摘要"
+      description="用 120–220 字记录本章真正发生的事：人物、冲突、转折与结尾状态。AI 写后续章节时，只会读取这份摘要，而不会读取本章大纲，避免剧透式生成。"
       size="md"
       footer={
         <>
@@ -83,12 +85,17 @@ export function SummaryModal({
             取消
           </Button>
           <Button variant="seal" size="sm" onClick={save}>
-            保存记忆
+            保存摘要
           </Button>
         </>
       }
     >
       <div className="space-y-3">
+        {recapStale ? (
+          <p className="rounded-lg border border-gold/30 bg-gold-wash/60 px-3 py-2 text-[10px] leading-5 text-[#6f5728]">
+            正文已经改过，这份剧情摘要可能过时。建议重新生成，或确认内容仍然准确后保存。
+          </p>
+        ) : null}
         <textarea
           value={recap}
           onChange={(e) => setRecap(e.target.value)}
@@ -105,7 +112,7 @@ export function SummaryModal({
             disabled={!hasKey}
           >
             {!generating && <Sparkles className="h-3.5 w-3.5 text-gold" />}
-            AI 生成记忆
+            AI 生成摘要
           </Button>
           {generating ? (
             <span className="inline-flex items-center gap-1 text-[10px] text-ink-mute">
@@ -114,7 +121,7 @@ export function SummaryModal({
             </span>
           ) : (
             <span className="text-[10px] text-ink-mute">
-              建议在完稿后生成，记忆会更准确
+              建议在完稿后生成，摘要会更准确
             </span>
           )}
         </div>

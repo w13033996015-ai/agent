@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: Params) {
     ensureAgentWorker();
     return ok({ runs: listAgentRuns(id, 12), usage: getProjectUsage(id) });
   } catch (error) {
-    return jsonError(error, "读取导演任务失败。");
+    return jsonError(error, "读取自动写作任务失败。");
   }
 }
 
@@ -50,11 +50,11 @@ export async function POST(req: Request, { params }: Params) {
 
     if (mode === "full" && chapter.status === "done") {
       return fail(
-        "本章已完稿，导演模式不能直接重写。请先把章节状态改回草稿，或改用「只审稿」。"
+        "本章已完稿，自动写作模式不能直接重写。请先把章节状态改回草稿，或改用「只审稿」。"
       );
     }
     if (mode === "full" && chapter.content.trim() && !overwrite) {
-      return fail("本章已有正文。如需让导演重写，请勾选「覆盖现有草稿」。");
+      return fail("本章已有正文。如需让自动写作重写，请勾选「覆盖现有草稿」。");
     }
     if (mode === "review" && !chapter.content.trim()) {
       return fail("本章还没有正文，无法只审稿。");
@@ -66,7 +66,7 @@ export async function POST(req: Request, { params }: Params) {
         ["queued", "running", "paused"].includes(run.status)
     );
     if (active) {
-      return fail("本章已有一个导演任务在排队、执行或暂停，请先处理它。");
+      return fail("本章已有一个自动写作任务在排队、执行或暂停，请先处理它。");
     }
 
     const steps = agentStepSeeds(mode, annotate);
@@ -80,6 +80,6 @@ export async function POST(req: Request, { params }: Params) {
     ensureAgentWorker();
     return ok(run, { status: 201 });
   } catch (error) {
-    return jsonError(error, "启动导演任务失败。");
+    return jsonError(error, "启动自动写作任务失败。");
   }
 }

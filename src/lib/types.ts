@@ -62,6 +62,7 @@ export type Chapter = {
   summary: string;
   content: string;
   recap: string;
+  recap_stale?: number;
   status: ChapterStatus;
   sort_order: number;
   word_count: number;
@@ -491,6 +492,78 @@ export type PromptVersionSummary = {
   avgDurationMs: number;
   avgRating: number | null;
   ratingsCount: number;
+};
+
+export type ChangeAction = "create" | "update";
+
+export type EntryChange = {
+  action: ChangeAction;
+  id?: string;
+  category: string;
+  name: string;
+  content: string;
+  tags: string;
+  reason: string;
+};
+
+export type CharacterChange = {
+  action: ChangeAction;
+  id?: string;
+  name: string;
+  role: string;
+  gender: string;
+  age: string;
+  personality: string;
+  appearance: string;
+  background: string;
+  relationships: string;
+  arc: string;
+  reason: string;
+};
+
+export type VolumeChange = {
+  action: ChangeAction;
+  id?: string;
+  title: string;
+  summary: string;
+  reason: string;
+};
+
+export type ChapterChange = {
+  action: ChangeAction;
+  id?: string;
+  volume_id?: string | null;
+  volumeTitle?: string;
+  title: string;
+  summary: string;
+  reason: string;
+};
+
+export type FactChange = {
+  action: "create";
+  category: string;
+  statement: string;
+  quote: string;
+  reason: string;
+};
+
+export type ThreadChange = {
+  action: "create";
+  name: string;
+  status: ThreadStatus;
+  plannedPayoff: string;
+  notes: string;
+  reason: string;
+};
+
+export type ProjectChangeProposal = {
+  summary: string;
+  entries: EntryChange[];
+  characters: CharacterChange[];
+  volumes: VolumeChange[];
+  chapters: ChapterChange[];
+  facts: FactChange[];
+  threads: ThreadChange[];
 };
 
 export type UsageBreakdownRow = {

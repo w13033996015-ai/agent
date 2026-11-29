@@ -70,7 +70,7 @@ export async function POST(req: Request, { params }: Params) {
         ["queued", "running", "paused"].includes(run.status)
     );
     if (active) {
-      return fail("本章还有导演或评测任务在排队、执行或暂停，请先处理它。");
+      return fail("本章还有自动写作或评测任务在排队、执行或暂停，请先处理它。");
     }
 
     const rawVariants = Array.isArray(body.variants) ? body.variants : [];

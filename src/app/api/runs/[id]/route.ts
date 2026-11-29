@@ -17,11 +17,11 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     const run = getAgentRunDetail(id);
-    if (!run) return fail("导演任务不存在。", 404);
+    if (!run) return fail("自动写作任务不存在。", 404);
     ensureAgentWorker();
     return ok(run);
   } catch (error) {
-    return jsonError(error, "读取导演任务失败。");
+    return jsonError(error, "读取自动写作任务失败。");
   }
 }
 
@@ -29,7 +29,7 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     const { id } = await params;
     const run = getAgentRun(id);
-    if (!run) return fail("导演任务不存在。", 404);
+    if (!run) return fail("自动写作任务不存在。", 404);
 
     const body = await readBody(req);
     const action = str(body.action).trim();
@@ -87,7 +87,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
     return ok(getAgentRunDetail(id));
   } catch (error) {
-    return jsonError(error, "操作导演任务失败。");
+    return jsonError(error, "操作自动写作任务失败。");
   }
 }
 
@@ -95,10 +95,10 @@ export async function DELETE(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
     const run = getAgentRun(id);
-    if (!run) return fail("导演任务不存在。", 404);
+    if (!run) return fail("自动写作任务不存在。", 404);
     deleteAgentRun(id);
     return ok({ deleted: true });
   } catch (error) {
-    return jsonError(error, "删除导演任务失败。");
+    return jsonError(error, "删除自动写作任务失败。");
   }
 }

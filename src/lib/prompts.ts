@@ -35,10 +35,11 @@ export function projectSystemPrompt(
 
 【创作准则】
 1. 严格遵循下方提供的世界观、人物与情节设定，不擅自改动事实、人物关系或时间线。
-2. 用具体的场景、动作、感官细节和潜台词推进叙事；避免概述式流水账、堆砌形容词与陈词滥调。
-3. 人物对话必须符合其身份、经历、年龄与说话习惯，不同角色应有可辨识的语气。
-4. 保持叙述人称、视角与时空衔接统一；注意承接前文的情绪与悬念。
-5. 不写作者说明、创作分析或免责声明。`;
+2. 信息冲突时，优先级为：设定事实 > 剧情摘要 > 章节大纲 > 当前草稿。以设定事实为准。
+3. 用具体的场景、动作、感官细节和潜台词推进叙事；避免概述式流水账、堆砌形容词与陈词滥调。
+4. 人物对话必须符合其身份、经历、年龄与说话习惯，不同角色应有可辨识的语气。
+5. 保持叙述人称、视角与时空衔接统一；注意承接前文的情绪与悬念。
+6. 不写作者说明、创作分析或免责声明。`;
 
   if (role === "planner") {
     return `${base}
@@ -134,7 +135,7 @@ export function buildBookContext(
       lines.push(line);
     }
     parts.push(
-      `【正史事实】\n以下内容已经作者确认，是当前作品的正史：\n${lines.join("\n")}`
+      `【设定事实】\n以下内容已经作者确认，是当前作品的设定事实：\n${lines.join("\n")}`
     );
   }
 
@@ -224,7 +225,7 @@ export function buildBookContext(
     const memoryCount = chapters.filter((c) => c.recap?.trim()).length;
 
     parts.push(
-      `【全书进度】\n共 ${volumes.length} 卷 · ${chapters.length} 章 · 已完稿 ${doneCount} 章 · 正文约 ${totalWords} 字 · 已沉淀前情记忆 ${memoryCount} 章。\n下面包含已经规划和尚未写作的章节，可用于全书层面的结构、节奏、人物弧光与伏笔讨论。`
+      `【全书进度】\n共 ${volumes.length} 卷 · ${chapters.length} 章 · 已完稿 ${doneCount} 章 · 正文约 ${totalWords} 字 · 已保存剧情摘要 ${memoryCount} 章。\n下面包含已经规划和尚未写作的章节，可用于全书层面的结构、节奏、人物弧光与伏笔讨论。`
     );
 
     if (chapters.length) {
@@ -302,9 +303,14 @@ export function buildBookContext(
   const previous = chapters.slice(Math.max(0, index - 8), Math.max(0, index));
   const recapLines = previous
     .filter((c) => c.recap?.trim())
-    .map((c) => `- ${c.title}：${clip(c.recap, 420)}`);
+    .map(
+      (c) =>
+        `- ${c.title}：${clip(c.recap, 420)}${
+          c.recap_stale ? "（摘要可能已过时）" : ""
+        }`
+    );
   if (recapLines.length) {
-    parts.push(`【前情记忆】\n${recapLines.join("\n")}`);
+    parts.push(`【剧情摘要】\n${recapLines.join("\n")}`);
   }
   if (previous.length) {
     const prevMeta = previous[previous.length - 1];
@@ -485,10 +491,10 @@ export function buildCanonExtractionMessages(input: {
   const content = (input.content || chapter.content || "").trim();
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是长篇小说的「记忆管理员」。你的任务是从本章中提取可以写入正史库的结构化信息，供后续章节保持连续性。
+你现在的身份是长篇小说的「记忆管理员」。你的任务是从本章中提取可以记入设定的结构化信息，供后续章节保持连续性。
 规则：
 - 只提取本章正文中明确发生、明确揭示或明确改变的内容，不推断、不补写。
-- 区分「事实」和「角色猜测」；角色误以为的事情不能写成正史。
+- 区分「事实」和「角色猜测」；角色误以为的事情不能写成设定事实。
 - 每条 fact 尽量附上一句本章原文作为 quote。
 - characterStates 只写本章结束时发生变化的角色状态；没有变化就不要写。
 - threads 记录本章新埋下、推进或回收的剧情线；没有就留空。
@@ -497,9 +503,9 @@ export function buildCanonExtractionMessages(input: {
 
 只输出一个 JSON 对象，不要输出 Markdown 或解释：
 {
-  "summary": "本章前情摘要",
+  "summary": "本章剧情摘要",
   "facts": [
-    { "category": "世界规则|人物|地点|势力|物品|历史|其他", "statement": "可写入正史的事实", "quote": "本章原文短句" }
+    { "category": "世界规则|人物|地点|势力|物品|历史|其他", "statement": "可记入设定的事实", "quote": "本章原文短句" }
   ],
   "characterStates": [
     { "name": "角色名", "location": "所在", "goal": "当前目标", "knowledge": "已经知道的关键信息", "inventory": "持有物", "condition": "身体/心理状态", "relationships": "关系变化" }
@@ -517,7 +523,7 @@ export function buildCanonExtractionMessages(input: {
   }${context ? `\n${context}\n` : ""}
 【本章正文（可能包含尚未保存的修改）】\n${clip(content, 18000) || "（本章暂无正文）"}
 
-请提取可以写入正史库的信息。`;
+请提取可以记入设定的信息。`;
 
   return {
     system,
@@ -543,10 +549,10 @@ export function buildContinuityReviewMessages(input: {
   const content = (input.content || chapter.content || "").trim();
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是长篇小说的「连续性审稿编辑」。你唯一的目标是找出本章与正史、人物当前状态、时间线、伏笔或全书大纲之间的具体矛盾。
+你现在的身份是长篇小说的「连续性审稿编辑」。你唯一的目标是找出本章与设定事实、人物当前状态、时间线、伏笔或全书大纲之间的具体矛盾。
 规则：
 - 只报告有证据的问题，不做文风、节奏或审美评价。
-- 每条问题必须说明冲突双方：本章原文 vs 哪条正史/前文/大纲。
+- 每条问题必须说明冲突双方：本章原文 vs 哪条设定事实/前文/大纲。
 - 没有足够证据时宁可不报，不要编造前文。
 - quote 必须从本章正文中逐字摘取一小段（最多 100 字）；找不到合适原文就留空字符串。
 - severity：blocking=会让读者明显出戏的硬矛盾；warning=可能有问题；info=提醒。
@@ -560,7 +566,7 @@ export function buildContinuityReviewMessages(input: {
       "severity": "blocking|warning|info",
       "category": "人物|时间线|设定|情节|伏笔|其他",
       "issue": "具体矛盾是什么",
-      "evidence": "与哪条正史/前文冲突",
+      "evidence": "与哪条设定事实/前文冲突",
       "suggestion": "怎么改",
       "quote": "本章原文片段"
     }
@@ -631,7 +637,7 @@ export function buildMessages(input: BuildMessagesInput): {
 要求：
 - 约 3000 字，允许 2500–3500 字浮动；
 - 严格围绕本章大纲展开，覆盖关键的场景、冲突与转折；
-- 与人物设定、前情摘要保持一致，自然承接上一章结尾；
+- 与人物设定、剧情摘要保持一致，自然承接上一章结尾；
 - 结尾留出合理的后续空间，不要总结全章，不要写「未完待续」；
 - 直接输出这一章的正文。
 ${
@@ -681,7 +687,7 @@ ${instruction || "请根据作品资料，写一段约 800 字的场景。"}`;
       break;
     }
     case "summary": {
-      taskPrompt = `请为《${chapterTitle}》写一段 120–220 字的情节摘要，作为后续章节的「前情记忆」。
+      taskPrompt = `请为《${chapterTitle}》写一段 120–220 字的情节摘要，作为后续章节的「剧情摘要」。
 
 要求：
 - 保留关键人物、地点、核心事件、转折与本章结束时的状态；
@@ -833,10 +839,10 @@ export function buildBookAuditMessages(projectId: string): {
 2. 时间线与行程矛盾：事件顺序、日期、旅途耗时、期限是否对不上。
 3. 世界规则、能力、物品与代价是否前后不一致。
 4. 伏笔是否埋下后长期不提、提前泄露、重复回收，或计划回收点已经错过。
-5. 已写章节与前情摘要、章节大纲、卷目标之间是否冲突。
+5. 已写章节与剧情摘要、章节大纲、卷目标之间是否冲突。
 
 规则：
-- 只基于提供的正史、章节大纲、前情摘要和人物资料判断，不要编造未写的情节。
+- 只基于提供的设定事实、章节大纲、剧情摘要和人物资料判断，不要编造未写的情节。
 - 证据不足时必须标记为 warning，并写明「需要核对什么」，不要当作硬矛盾。
 - 每条问题用章节能识别的标题标注；chapters 里只填已有章节标题。
 - 最多报告 12 条；优先 blocking，其次 warning，info 只用于提醒。
@@ -850,7 +856,7 @@ export function buildBookAuditMessages(projectId: string): {
       "severity": "blocking|warning|info",
       "category": "人物|时间线|设定|情节|伏笔|其他",
       "issue": "具体问题",
-      "evidence": "与哪几章/哪条正史冲突，引用材料",
+      "evidence": "与哪几章/哪条设定事实冲突，引用材料",
       "suggestion": "怎么修",
       "chapters": ["相关章节标题"]
     }
@@ -858,7 +864,7 @@ export function buildBookAuditMessages(projectId: string): {
 }`;
 
   const user = `【全书概况】
-共 ${chapters.length} 章，其中 ${writtenChapters.length} 章已有正文，${recapCount} 章已有前情摘要。
+共 ${chapters.length} 章，其中 ${writtenChapters.length} 章已有正文，${recapCount} 章已有剧情摘要。
 
 ${context}
 
@@ -934,10 +940,10 @@ export function buildChapterImpactMessages(input: {
 
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是「正史变更影响分析编辑」。作者刚修改了本章正文。你要判断：本章的改动可能影响哪些后续章节、人物状态、剧情线或设定。
+你现在的身份是「设定变更影响检查编辑」。作者刚修改了本章正文。你要判断：本章的改动可能影响哪些后续章节、人物状态、剧情线或设定。
 规则：
-- 只基于提供的本章正文、旧正史依赖、后续章节大纲/前情摘要判断，不要编造未写的情节。
-- 如果本章尚未归档正史，只能基于当前正文与后续摘要做推断，要明确说明置信度有限。
+- 只基于提供的本章正文、旧设定依赖、后续章节大纲/剧情摘要判断，不要编造未写的情节。
+- 如果本章尚未记入设定，只能基于当前正文与后续摘要做推断，要明确说明置信度有限。
 - 影响等级：high=必须改后续；medium=很可能需要核对；low=仅提醒。
 - 只报告有具体理由的影响，不要泛泛说“可能影响人物”。
 - 不重写正文，只输出分析。
@@ -957,8 +963,8 @@ export function buildChapterImpactMessages(input: {
   const user = `【本章】\n${chapter.title}\n${
     chapter.summary ? `本章大纲：${chapter.summary}\n` : ""
   }
-【本章已归档的正史依赖】
-${dependencyLines.length ? dependencyLines.join("\n") : "（本章尚未归档正史）"}
+【本章已归档的设定依赖】
+${dependencyLines.length ? dependencyLines.join("\n") : "（本章尚未记入设定）"}
 
 ${context}
 
@@ -983,8 +989,7 @@ export function buildDirectorPlanMessages(input: {
   projectId: string;
   chapterId: string;
   content?: string;
-}): { messages: ChatMessage[]; system: string } {
-  const project = getProject(input.projectId);
+}): { messages: ChatMessage[]; system: string } {  const project = getProject(input.projectId);
   const chapter = getChapter(input.chapterId);
   if (!project || !chapter) throw new Error("章节或作品不存在");
 
@@ -993,10 +998,10 @@ export function buildDirectorPlanMessages(input: {
 
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是这部小说的「总导演」。在正式写本章之前，先制定一份可执行的本章拍摄计划，供写作 Agent 使用。
+你现在的身份是这部小说的「自动写作」。在正式写本章之前，先制定一份可执行的本章拍摄计划，供写作 Agent 使用。
 规则：
 - 只做本章，不要扩展到后续多章。
-- 必须依据已提供的正史、人物状态、伏笔、时间线、本章大纲和前情记忆。
+- 必须依据已提供的设定事实、人物状态、伏笔、时间线、本章大纲和剧情摘要。
 - 计划要具体到场景与动作，不要写空泛的主题分析。
 - 不要写正文，不要输出 JSON，不要使用 Markdown 标题。
 - 全文控制在 350–650 字。
@@ -1016,6 +1021,151 @@ export function buildDirectorPlanMessages(input: {
   }${context}
 
 ${existing ? `【已有草稿（本次可能重写）】\n${clip(existing, 6000)}\n\n` : ""}请为本章制定拍摄计划。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+}
+
+export function buildProjectChangeProposalMessages(input: {
+  projectId: string;
+  history: ChatMessage[];
+}): { messages: ChatMessage[]; system: string } {
+  const project = getProject(input.projectId);
+  if (!project) throw new Error("作品不存在");
+
+  const entries = listEntries(input.projectId);
+  const characters = listCharacters(input.projectId);
+  const volumes = listVolumes(input.projectId);
+  const chapters = listChapters(input.projectId);
+  const facts = listCanonFacts(input.projectId);
+  const threads = listPlotThreads(input.projectId);
+
+  const entryLines = entries.slice(0, 30).map(
+    (entry) =>
+      `- id=${entry.id} | 分类=${entry.category} | 名称=${entry.name} | 内容=${clip(
+        entry.content,
+        260
+      )}`
+  );
+  const characterLines = characters.slice(0, 20).map(
+    (character) =>
+      `- id=${character.id} | 姓名=${character.name} | 身份=${
+        character.role
+      } | 性格=${clip(character.personality, 160)} | 背景=${clip(
+        character.background,
+        180
+      )} | 关系=${clip(character.relationships, 160)} | 弧光=${clip(
+        character.arc,
+        140
+      )}`
+  );
+  const volumeLines = volumes.map(
+    (volume, index) =>
+      `- id=${volume.id} | 第${index + 1}卷 | ${volume.title} | ${clip(
+        volume.summary,
+        180
+      )}`
+  );
+  const chapterLines = chapters.slice(0, 80).map((chapter, index) => {
+    const volume = volumes.find((item) => item.id === chapter.volume_id);
+    return `- id=${chapter.id} | ${index + 1}. ${chapter.title} | 卷=${
+      volume?.title || "未分卷"
+    } | 状态=${chapter.status} | 大纲=${clip(chapter.summary, 200)}`;
+  });
+  const factLines = facts.slice(0, 40).map(
+    (fact) => `- 【${fact.category}】${clip(fact.statement, 180)}`
+  );
+  const threadLines = threads.slice(0, 30).map(
+    (thread) =>
+      `- ${thread.name}【${thread.status}】${clip(thread.notes, 160)}`
+  );
+
+  const context = [
+    `【作品】${project.title}${project.genre ? ` · ${project.genre}` : ""}`,
+    entryLines.length
+      ? `【现有世界观设定】\n${entryLines.join("\n")}`
+      : "【现有世界观设定】\n（空）",
+    characterLines.length
+      ? `【现有人物】\n${characterLines.join("\n")}`
+      : "【现有人物】\n（空）",
+    volumeLines.length
+      ? `【现有分卷】\n${volumeLines.join("\n")}`
+      : "【现有分卷】\n（空）",
+    chapterLines.length
+      ? `【现有章节】\n${chapterLines.join("\n")}`
+      : "【现有章节】\n（空）",
+    factLines.length
+      ? `【现有设定事实】\n${factLines.join("\n")}`
+      : "【现有设定事实】\n（空）",
+    threadLines.length
+      ? `【现有剧情线】\n${threadLines.join("\n")}`
+      : "【现有剧情线】\n（空）",
+  ].join("\n\n");
+
+  const history = input.history
+    .filter(
+      (message) =>
+        (message.role === "user" || message.role === "assistant") &&
+        message.content?.trim()
+    )
+    .slice(-16)
+    .map((message) => ({
+      role: message.role as "user" | "assistant",
+      content: clip(message.content, 4000),
+    }));
+
+  const system = `你是一位小说项目变更整理编辑，正在把作者与故事顾问的讨论整理成结构化变更提案。
+规则：
+- 只提取作者明确同意、明确要求，或双方已经达成一致的结论。
+- 不要提取被否决的方案、假设性讨论、备选方向，除非作者明确说“采用这个”。
+- 优先更新现有条目（update），避免重复创建；update 必须带现有列表中的 id。
+- create 不要带 id。update 只填写需要修改的字段；不确定的字段留空字符串。
+- 世界观 content、章节 summary、卷 summary 用简洁中文，避免空话。
+- 不要编造讨论中没有出现的内容。
+- 如果没有确定变更，数组留空。
+- 只输出一个 JSON 对象，不要输出 Markdown 或解释。
+
+JSON 结构：
+{
+  "summary": "80 字内说明这次整理出了什么",
+  "entries": [
+    { "action": "create|update", "id": "update 时必填", "category": "世界观|地点|势力|物品|规则|历史|其他", "name": "", "content": "", "tags": "", "reason": "讨论中对应的结论" }
+  ],
+  "characters": [
+    { "action": "create|update", "id": "update 时必填", "name": "", "role": "", "gender": "", "age": "", "personality": "", "appearance": "", "background": "", "relationships": "", "arc": "", "reason": "" }
+  ],
+  "volumes": [
+    { "action": "create|update", "id": "update 时必填", "title": "", "summary": "", "reason": "" }
+  ],
+  "chapters": [
+    { "action": "create|update", "id": "update 时必填", "volume_id": "可空", "volumeTitle": "", "title": "", "summary": "", "reason": "" }
+  ],
+  "facts": [
+    { "action": "create", "category": "世界规则|人物|地点|势力|物品|历史|其他", "statement": "", "quote": "", "reason": "" }
+  ],
+  "threads": [
+    { "action": "create", "name": "", "status": "open|advanced|resolved", "plannedPayoff": "", "notes": "", "reason": "" }
+  ]
+}`;
+
+  const user = `${context}
+
+【讨论记录】
+${
+  history
+    .map(
+      (message) =>
+        `${message.role === "user" ? "作者" : "顾问"}：${message.content}`
+    )
+    .join("\n\n") || "（暂无讨论）"
+}
+
+请只整理作者已经确认、可以直接落入项目的变更。`;
 
   return {
     system,

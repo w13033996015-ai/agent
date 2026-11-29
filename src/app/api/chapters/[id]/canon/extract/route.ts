@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: Params) {
 
     const body = await readBody(req);
     const content = str(body.content) || chapter.content;
-    if (!content.trim()) return fail("本章还没有正文，无法提取正史。");
+    if (!content.trim()) return fail("本章还没有正文，无法提取设定事实库。");
 
     const { messages } = buildCanonExtractionMessages({
       projectId: chapter.project_id,
@@ -150,6 +150,6 @@ export async function POST(req: Request, { params }: Params) {
 
     return ok({ proposal });
   } catch (error) {
-    return jsonError(error, "提取正史失败。");
+    return jsonError(error, "提取设定事实库失败。");
   }
 }

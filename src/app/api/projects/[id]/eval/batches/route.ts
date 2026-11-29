@@ -60,7 +60,7 @@ export async function POST(req: Request, { params }: Params) {
         ["queued", "running", "paused"].includes(run.status)
     );
     if (active) {
-      return fail("评测集中有章节正在执行导演或评测任务，请先处理。");
+      return fail("评测集中有章节正在执行自动写作或评测任务，请先处理。");
     }
 
     const rawVariants = Array.isArray(body.variants) ? body.variants : [];

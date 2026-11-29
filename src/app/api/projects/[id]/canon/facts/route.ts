@@ -26,6 +26,6 @@ export async function POST(req: Request, { params }: Params) {
     });
     return ok(fact, { status: 201 });
   } catch (error) {
-    return jsonError(error, "创建正史事实失败。");
+    return jsonError(error, "创建设定事实失败。");
   }
 }
