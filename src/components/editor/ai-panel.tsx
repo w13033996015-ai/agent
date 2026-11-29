@@ -219,6 +219,7 @@ export function AIPanel({
           task: "chat",
           projectId,
           chapterId,
+          content,
           history,
           instruction: "",
         },
@@ -613,7 +614,7 @@ export function AIPanel({
                   卡住了？可以和我聊聊这一章。
                 </p>
                 <p className="mt-1 text-[10px] leading-5 text-ink-mute">
-                  AI 已经读过你的世界观、人物、大纲和剧情摘要。
+                  AI 已经读过你的世界观、人物、大纲、剧情摘要和本章正文。
                 </p>
                 <div className="mt-3 space-y-1.5">
                   {[

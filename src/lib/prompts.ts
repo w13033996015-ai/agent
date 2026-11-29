@@ -781,12 +781,19 @@ ${buildOutlineContext(input.projectId)}
       const history = (input.history || [])
         .filter((m) => m.role !== "system" && m.content?.trim())
         .slice(-12);
+      const chatContext =
+        input.task === "chat" && content
+          ? `${context}\n\n【当前章节正文（供讨论，不代表已确认事实）】\n${clip(
+              content,
+              20000
+            )}`
+          : context;
       return {
         system,
         messages: [
           { role: "system", content: system },
-          ...(context
-            ? [{ role: "system" as const, content: context }]
+          ...(chatContext
+            ? [{ role: "system" as const, content: chatContext }]
             : []),
           ...history,
           ...(instruction
