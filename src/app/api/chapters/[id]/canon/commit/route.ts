@@ -49,7 +49,7 @@ export async function POST(req: Request, { params }: Params) {
       !timeline.length &&
       !summary
     ) {
-      return fail("没有选中的设定事实库内容。");
+      return fail("没有选中的事实库内容。");
     }
 
     const characters = listCharacters(chapter.project_id);
@@ -178,6 +178,6 @@ export async function POST(req: Request, { params }: Params) {
     run();
     return ok({ success: true, counts, summary });
   } catch (error) {
-    return jsonError(error, "记入设定失败。");
+    return jsonError(error, "记入事实库失败。");
   }
 }

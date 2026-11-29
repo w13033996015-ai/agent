@@ -844,7 +844,7 @@ export function updateChapter(
     sets.push("word_count = ?");
     values.push(countWords(patch.content));
     if (patch.content !== existing.content) {
-      // 正文发生实质变化后，之前的设定记入不再对应当前内容，需要重新记入。
+      // 正文发生实质变化后，之前的条目记入不再对应当前内容，需要重新记入。
       sets.push("canon_at = NULL");
     }
   }

@@ -211,7 +211,7 @@ export function ChangeProposalModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "应用变更失败");
       toast(
-        `已应用：${data.counts.entries} 条设定、${data.counts.characters} 个人物、${data.counts.volumes} 卷、${data.counts.chapters} 章、${data.counts.facts} 条事实、${data.counts.threads} 条剧情线。`
+        `已应用：${data.counts.entries} 条世界观条目、${data.counts.characters} 个人物、${data.counts.volumes} 卷、${data.counts.chapters} 章、${data.counts.facts} 条事实、${data.counts.threads} 条剧情线。`
       );
       onApplied();
       onClose();
@@ -265,7 +265,7 @@ export function ChangeProposalModal({
 
           {draft.entries.length ? (
             <Section
-              title="世界观设定"
+              title="世界观"
               icon={<BookOpen className="h-3.5 w-3.5" />}
               count={draft.entries.length}
               selectedCount={
@@ -290,7 +290,7 @@ export function ChangeProposalModal({
                           updateEntry(index, { name: event.target.value })
                         }
                         className="field h-7 !px-2 !text-[10px]"
-                        placeholder="设定名称"
+                        placeholder="条目名称"
                       />
                       <input
                         value={item.category}
@@ -308,7 +308,7 @@ export function ChangeProposalModal({
                       }
                       rows={2}
                       className="field mt-1.5 resize-none !text-[10px] leading-5"
-                      placeholder="设定内容"
+                      placeholder="条目内容"
                     />
                   </ChangeItem>
                 );
@@ -501,7 +501,7 @@ export function ChangeProposalModal({
 
           {draft.facts.length ? (
             <Section
-              title="设定事实"
+              title="确认事实"
               icon={<ScrollText className="h-3.5 w-3.5" />}
               count={draft.facts.length}
               selectedCount={

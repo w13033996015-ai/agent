@@ -235,7 +235,7 @@ export async function POST(req: Request) {
         })
         .filter((e) => e.name);
       if (!entries.length) {
-        return fail("模型没有生成有效的设定，请重试。", 502);
+        return fail("模型没有生成有效的内容，请重试。", 502);
       }
       return ok({ data: { entries } });
     }

@@ -373,8 +373,8 @@ async function runWrite(run: AgentRun): Promise<StepResult> {
     (step) => step.step_key === "plan"
   )?.output;
   const instruction = plan
-    ? `【自动写作的本章拍摄计划】\n${plan}\n\n请严格按这份计划写出本章完整正文，同时遵守本章大纲与设定事实库。`
-    : "请严格按本章大纲与设定事实库，写出本章完整正文。";
+    ? `【自动写作的本章拍摄计划】\n${plan}\n\n请严格按这份计划写出本章完整正文，同时遵守本章大纲与事实库。`
+    : "请严格按本章大纲与事实库，写出本章完整正文。";
 
   const config = writingConfigForRun(run);
   const { messages } = buildMessages({

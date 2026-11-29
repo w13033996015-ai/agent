@@ -9,7 +9,7 @@ export async function GET(_req: Request, { params }: Params) {
     const { id } = await params;
     return ok(listEntries(id));
   } catch (error) {
-    return jsonError(error, "读取设定失败。");
+    return jsonError(error, "读取世界观失败。");
   }
 }
 
@@ -37,8 +37,8 @@ export async function POST(req: Request, { params }: Params) {
           },
         ];
 
-    if (!items.length) return fail("没有可创建设定。");
-    if (items.length > 50) return fail("一次最多创建 50 条设定。");
+    if (!items.length) return fail("没有可创建的条目。");
+    if (items.length > 50) return fail("一次最多创建 50 条世界观条目。");
 
     const created = [];
     for (const item of items) {
@@ -59,9 +59,9 @@ export async function POST(req: Request, { params }: Params) {
         })
       );
     }
-    if (!created.length) return fail("请填写设定名称。");
+    if (!created.length) return fail("请填写条目名称。");
     return ok({ created }, { status: 201 });
   } catch (error) {
-    return jsonError(error, "创建设定失败。");
+    return jsonError(error, "创建条目失败。");
   }
 }

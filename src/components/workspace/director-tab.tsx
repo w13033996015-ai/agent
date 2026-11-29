@@ -390,7 +390,7 @@ export function DirectorTab({
                   审稿问题转为修订批注
                 </span>
                 <span className="block text-[9px] leading-4 text-ink-mute">
-                  只生成批注，不自动改正文，也不自动记入设定。
+                  只生成批注，不自动改正文，也不自动记入事实库。
                 </span>
               </span>
             </label>
@@ -450,8 +450,8 @@ export function DirectorTab({
             作者确认门仍然有效
           </p>
           <p className="mt-1.5">
-            自动写作只负责把正文和问题准备好。修订批注需要你逐条处理，记入设定也需要你在「审稿 →
-            记入设定」中确认。
+            自动写作只负责把正文和问题准备好。修订批注需要你逐条处理，记入事实库也需要你在「审稿 →
+            记入事实库」中确认。
           </p>
         </div>
       </aside>

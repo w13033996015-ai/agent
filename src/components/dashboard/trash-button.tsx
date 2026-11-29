@@ -166,7 +166,7 @@ export function TrashButton({ count }: { count: number }) {
                   <div className="mt-3 rounded-lg border border-cinnabar/20 bg-cinnabar-wash/60 px-3 py-2.5">
                     <p className="text-[10px] leading-5 text-cinnabar-dark">
                       确认永久删除《{project.title.replace(/[《》]/g, "")}》？
-                      所有设定、角色、章节与正文都会彻底消失，无法恢复。
+                      所有世界观资料、角色、章节与正文都会彻底消失，无法恢复。
                     </p>
                     <div className="mt-2 flex justify-end gap-2">
                       <Button

@@ -184,7 +184,7 @@ export function StoryDoctorModal({
 
   async function extractCanon() {
     if (!content.trim()) {
-      setMemoryError("本章还没有正文，无法提取设定事实库。");
+      setMemoryError("本章还没有正文，无法提取事实库。");
       return;
     }
     if (!hasKey) {
@@ -201,7 +201,7 @@ export function StoryDoctorModal({
         body: JSON.stringify({ content }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "提取设定事实库失败");
+      if (!res.ok) throw new Error(data.error || "提取事实库失败");
       const next = data.proposal as CanonProposal;
       setProposal(next);
       setSummary(next.summary || "");
@@ -212,7 +212,7 @@ export function StoryDoctorModal({
       next.timeline.forEach((_, index) => keys.add(`event-${index}`));
       setSelected(keys);
     } catch (err) {
-      setMemoryError(err instanceof Error ? err.message : "提取设定事实库失败");
+      setMemoryError(err instanceof Error ? err.message : "提取事实库失败");
     } finally {
       setExtractLoading(false);
     }
@@ -256,14 +256,14 @@ export function StoryDoctorModal({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "记入设定失败");
+      if (!res.ok) throw new Error(data.error || "记入事实库失败");
       setCommitted(true);
       if (summary.trim()) onRecapSaved?.(summary.trim());
       toast(
-        `已记入设定：${data.counts.facts} 条事实、${data.counts.characterStates} 个状态、${data.counts.threads} 条剧情线、${data.counts.timeline} 个事件。`
+        `已记入事实库：${data.counts.facts} 条事实、${data.counts.characterStates} 个状态、${data.counts.threads} 条剧情线、${data.counts.timeline} 个事件。`
       );
     } catch (err) {
-      setMemoryError(err instanceof Error ? err.message : "记入设定失败");
+      setMemoryError(err instanceof Error ? err.message : "记入事实库失败");
     } finally {
       setCommitting(false);
     }
@@ -301,8 +301,8 @@ export function StoryDoctorModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="审稿与记入设定"
-      description={`${chapterTitle} · 连续性检查、改动影响检查与记入设定`}
+      title="审稿与记入事实库"
+      description={`${chapterTitle} · 连续性检查、改动影响检查与记入事实库`}
       size="xl"
       footer={
         <Button variant="ghost" size="sm" onClick={onClose}>
@@ -333,7 +333,7 @@ export function StoryDoctorModal({
           )}
         >
           <Database className="h-3.5 w-3.5" />
-          记入设定
+          记入事实库
         </button>
         <button
           onClick={() => setTab("impact")}
@@ -358,7 +358,7 @@ export function StoryDoctorModal({
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-ink">
-                  让审稿编辑对照设定事实库、人物状态、时间线和全书大纲
+                  让审稿编辑对照事实库、人物状态、时间线和全书大纲
                 </p>
                 <p className="mt-1 text-[10px] leading-5 text-ink-mute">
                   只报有证据的矛盾，不评价文风。问题可以直接转成修订批注。
@@ -387,7 +387,7 @@ export function StoryDoctorModal({
             <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-12">
               <Spinner className="h-5 w-5 text-cinnabar" />
               <p className="serif mt-3 text-sm text-ink-soft">
-                正在核对设定事实库与前文……
+                正在核对事实库与前文……
               </p>
               <p className="mt-1 text-[10px] text-ink-mute">
                 通常会检查 30–90 秒
@@ -478,7 +478,7 @@ export function StoryDoctorModal({
                 还没有运行审稿
               </p>
               <p className="mt-1 text-[10px] text-ink-mute">
-                设定事实库越完整，审稿越准。
+                事实库越完整，审稿越准。
               </p>
             </div>
           ) : null}
@@ -489,7 +489,7 @@ export function StoryDoctorModal({
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-ink">
-                  从本章提取结构化记忆，确认后记入设定
+                  从本章提取结构化记忆，确认后记入事实库
                 </p>
                 <p className="mt-1 text-[10px] leading-5 text-ink-mute">
                   会提取剧情摘要、事实、人物状态、剧情线和时间线。AI 的推测不会直接写入。
@@ -517,7 +517,7 @@ export function StoryDoctorModal({
           {committed ? (
             <div className="mt-3 flex items-center gap-2 rounded-lg border border-jade/25 bg-jade-wash px-3 py-2 text-[11px] text-jade">
               <CheckCircle2 className="h-4 w-4" />
-              已记入设定。可以继续创作下一章。
+              已记入事实库。可以继续创作下一章。
             </div>
           ) : null}
 
@@ -562,7 +562,7 @@ export function StoryDoctorModal({
 
               {proposal.facts.length ? (
                 <MemorySection
-                  title="设定事实"
+                  title="确认事实"
                   icon={<Database className="h-3.5 w-3.5" />}
                   count={proposal.facts.length}
                 >
@@ -694,7 +694,7 @@ export function StoryDoctorModal({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3">
                 <p className="text-[9px] leading-4 text-ink-mute">
-                  确认后记入设定；章节摘要也会同步为已确认版本。
+                  确认后记入事实库；章节摘要也会同步为已确认版本。
                 </p>
                 <Button
                   variant="seal"
@@ -704,7 +704,7 @@ export function StoryDoctorModal({
                   disabled={!selected.size || committed}
                 >
                   <Save className="h-3.5 w-3.5" />
-                  确认记入设定
+                  确认记入事实库
                 </Button>
               </div>
             </div>
@@ -715,7 +715,7 @@ export function StoryDoctorModal({
                 还没有提取记忆
               </p>
               <p className="mt-1 max-w-md text-[10px] leading-5 text-ink-mute">
-                建议在章节完稿后提取。提取结果是草案，只有你确认后才会进入设定事实库，AI 不会自己篡改设定。
+                建议在章节完稿后提取。提取结果是草案，只有你确认后才会进入事实库，AI 不会自己篡改事实库。
               </p>
             </div>
           ) : null}
@@ -731,7 +731,7 @@ export function StoryDoctorModal({
                   检查这次改动会影响哪些后续章节
                 </p>
                 <p className="mt-1 text-[10px] leading-5 text-ink-mute">
-                  会对照本章旧的设定依赖、当前正文和后续章节摘要，列出需要复核的章节。
+                  会对照本章旧的事实依赖、当前正文和后续章节摘要，列出需要复核的章节。
                 </p>
               </div>
               <Button
@@ -774,7 +774,7 @@ export function StoryDoctorModal({
               <div className="rounded-xl border border-line bg-card/40 p-3">
                 <p className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-ink">
                   <Database className="h-3.5 w-3.5" />
-                  本章已记入的设定依赖
+                  本章已记入的事实依赖
                   <span className="text-[9px] font-normal text-ink-mute">
                     {impactResult.dependencies.length}
                   </span>
@@ -810,7 +810,7 @@ export function StoryDoctorModal({
                   </ul>
                 ) : (
                   <p className="text-[10px] leading-5 text-ink-mute">
-                    本章还没有记入设定，所以只能基于当前正文和后续摘要推断影响，置信度有限。
+                    本章还没有记入事实库，所以只能基于当前正文和后续摘要推断影响，置信度有限。
                   </p>
                 )}
               </div>
@@ -874,7 +874,7 @@ export function StoryDoctorModal({
                 还没有分析影响
               </p>
               <p className="mt-1 text-[10px] text-ink-mute">
-                适合在修改关键设定、人物关系或章节结尾后运行。
+                适合在修改关键世界观、人物关系或章节结尾后运行。
               </p>
             </div>
           ) : null}

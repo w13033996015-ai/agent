@@ -55,7 +55,7 @@ const KIND_LABEL: Record<string, string> = {
   director_review: "自动写作审稿",
   continuity: "章节审稿",
   book_audit: "全书体检",
-  canon_extract: "设定事实提取",
+  canon_extract: "确认事实提取",
   impact: "改动影响检查",
   revision_suggest: "修订建议",
 };

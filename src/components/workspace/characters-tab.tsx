@@ -198,7 +198,7 @@ export function CharactersTab({
         onConfirm={remove}
         loading={deleting}
         title={`删除「${deleteTarget?.name || ""}」？`}
-        description="该角色将从人物档案中移除，AI 之后的写作不会再使用这份设定。"
+        description="该角色将从人物档案中移除，AI 之后的写作不会再使用这份档案。"
       />
     </div>
   );

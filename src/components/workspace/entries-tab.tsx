@@ -55,7 +55,7 @@ export function EntriesTab({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "删除失败");
-      toast("设定已删除。");
+      toast("条目已删除。");
       setDeleteTarget(null);
       onChanged();
     } catch (err) {
@@ -69,7 +69,7 @@ export function EntriesTab({
     <div>
       <SectionTitle
         eyebrow="WORLD BUILDING"
-        title="世界观设定"
+        title="世界观"
         description="地点、势力、规则与历史。AI 写作时会自动读取这些内容，保持世界一致。"
         action={
           <Button
@@ -78,7 +78,7 @@ export function EntriesTab({
             onClick={() => setModal({ open: true })}
           >
             <Plus className="h-3.5 w-3.5" />
-            新建设定
+            新建条目
           </Button>
         }
       />
@@ -120,7 +120,7 @@ export function EntriesTab({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索设定…"
+            placeholder="搜索世界观…"
             className="field h-8 !pl-8 !text-xs"
           />
         </div>
@@ -167,7 +167,7 @@ export function EntriesTab({
                   e.stopPropagation();
                   setDeleteTarget(entry);
                 }}
-                aria-label="删除设定"
+                aria-label="删除条目"
                 className="absolute top-3 right-3 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-ink-mute opacity-0 transition group-hover:opacity-100 hover:bg-cinnabar-wash hover:text-cinnabar"
               >
                 <Trash2 className="h-3 w-3" />
@@ -179,7 +179,7 @@ export function EntriesTab({
         <EmptyState
           icon={<Globe2 className="h-5 w-5" />}
           title={
-            entries.length ? "没有匹配的设定" : "世界还是一片空白"
+            entries.length ? "没有匹配的条目" : "世界还是一片空白"
           }
           description={
             entries.length
@@ -215,7 +215,7 @@ export function EntriesTab({
         onConfirm={remove}
         loading={deleting}
         title={`删除「${deleteTarget?.name || ""}」？`}
-        description="这条设定将从世界中去掉，AI 之后的写作也不会再参考它。"
+        description="这条世界观条目将从世界中去掉，AI 之后的写作也不会再参考它。"
       />
     </div>
   );
@@ -257,7 +257,7 @@ function EntryModal({
 
   async function save() {
     if (!form.name.trim()) {
-      setError("请填写设定名称。");
+      setError("请填写条目名称。");
       return;
     }
     setLoading(true);
@@ -274,7 +274,7 @@ function EntryModal({
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "保存失败");
-      toast(editing ? "设定已更新。" : "设定已加入世界。");
+      toast(editing ? "条目已更新。" : "条目已加入世界观。");
       onSaved();
       onClose();
     } catch (err) {
@@ -288,7 +288,7 @@ function EntryModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={entry ? "编辑设定" : "新建设定"}
+      title={entry ? "编辑条目" : "新建条目"}
       description="具体的细节比宏大的概念更有用，它们会直接变成场景与冲突。"
       size="md"
       footer={
@@ -297,7 +297,7 @@ function EntryModal({
             取消
           </Button>
           <Button variant="seal" size="sm" onClick={save} loading={loading}>
-            保存设定
+            保存条目
           </Button>
         </>
       }
@@ -351,7 +351,7 @@ function EntryModal({
             onChange={(e) =>
               setForm((prev) => ({ ...prev, tags: e.target.value }))
             }
-            placeholder="用逗号分隔，例如：核心设定,禁忌,伏笔"
+            placeholder="用逗号分隔，例如：核心概念,禁忌,伏笔"
             className="field"
           />
         </div>

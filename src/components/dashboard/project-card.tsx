@@ -114,7 +114,7 @@ export function ProjectCard({
         loading={deleting}
         title={`移除「${project.title}」？`}
         description="作品会从书架移除，放进回收站。"
-        note="设定、角色、章节与正文都不会丢失，可在书架右上角的「回收站」中随时恢复。"
+        note="世界观、角色、章节与正文都不会丢失，可在书架右上角的「回收站」中随时恢复。"
         confirmText="移入回收站"
       />
     </>

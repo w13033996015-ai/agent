@@ -86,7 +86,7 @@ export function CreateProject({
           setOpen(false);
         }}
         title="开启一部新作品"
-        description="先给它一个名字。设定、人物与大纲，我们之后慢慢补全。"
+        description="先给它一个名字。世界观、人物与大纲，我们之后慢慢补全。"
         size="md"
         footer={
           <>

@@ -21,12 +21,12 @@ export async function PATCH(req: Request, { params }: Params) {
         : "其他";
     }
     if (patch.name !== undefined && !patch.name.trim()) {
-      patch.name = "未命名设定";
+      patch.name = "未命名条目";
     }
     updateEntry(id, patch);
     return ok({ success: true });
   } catch (error) {
-    return jsonError(error, "更新设定失败。");
+    return jsonError(error, "更新条目失败。");
   }
 }
 
@@ -36,6 +36,6 @@ export async function DELETE(_req: Request, { params }: Params) {
     deleteEntry(id);
     return ok({ success: true });
   } catch (error) {
-    return jsonError(error, "删除设定失败。");
+    return jsonError(error, "删除条目失败。");
   }
 }

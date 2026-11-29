@@ -284,7 +284,7 @@ export function StoryConsultant({
                 想聊聊整本书的什么？
               </p>
               <p className="mt-1 text-[10px] leading-5 text-ink-mute">
-                AI 已经读过作品设定、人物档案、分卷结构和全书章节大纲。
+                AI 已经读过作品资料、人物档案、分卷结构和全书章节大纲。
               </p>
               <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
                 {SUGGESTIONS.map((question) => (

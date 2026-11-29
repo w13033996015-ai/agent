@@ -280,7 +280,7 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
                 className="field font-mono !text-xs"
               />
               <p className="mt-1.5 text-[10px] leading-5 text-ink-mute">
-                用于连续性审稿、全书体检、设定事实提取、改动影响检查与自动写作审稿。
+                用于连续性审稿、全书体检、确认事实提取、改动影响检查与自动写作审稿。
                 可以填同网关下更稳的模型；留空则使用写作模型。
               </p>
             </div>
@@ -398,7 +398,7 @@ export function SettingsForm({ initial }: { initial: AIConfig }) {
           </div>
           <p className="mt-2 text-[11px] leading-5 text-ink-soft">
             {ready
-              ? "现在可以创建作品，并使用 AI 生成设定、角色、大纲与章节正文。"
+              ? "现在可以创建作品，并使用 AI 生成世界观、角色、大纲与章节正文。"
               : "填写 API Key 与模型名称后，就可以让 AI 开始协作。"}
           </p>
           <div className="mt-4 space-y-2 border-t border-line-soft pt-4 text-[10px] leading-5 text-ink-mute">

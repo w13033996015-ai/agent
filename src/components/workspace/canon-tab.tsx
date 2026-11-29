@@ -85,10 +85,10 @@ export function CanonTab({
     try {
       const res = await fetch(`/api/projects/${projectId}/canon`);
       const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "读取设定事实库失败");
+      if (!res.ok) throw new Error(payload.error || "读取事实库失败");
       setData(payload as CanonBundle);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "读取设定事实库失败");
+      setError(err instanceof Error ? err.message : "读取事实库失败");
     } finally {
       setLoading(false);
     }
@@ -110,7 +110,7 @@ export function CanonTab({
       const res = await fetch(url, { method: "DELETE" });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error || "删除失败");
-      toast(deleteInfo.type === "fact" ? "设定事实已删除。" : "剧情线已删除。");
+      toast(deleteInfo.type === "fact" ? "确认事实已删除。" : "剧情线已删除。");
       setDeleteInfo(null);
       await load();
     } catch (err) {
@@ -140,7 +140,7 @@ export function CanonTab({
     <div>
       <SectionTitle
         eyebrow="STORY CANON"
-        title="设定事实库"
+        title="事实库"
         description="这里保存作者确认过的事实、人物状态、剧情线与时间线。AI 写作时会优先读取这些内容，避免前后矛盾。"
         action={
           <>
@@ -178,7 +178,7 @@ export function CanonTab({
           章
         </span>
         <span>
-          已记入设定{" "}
+          已记入事实库{" "}
           <strong
             className={archivedCount < doneChapters.length ? "text-gold" : "text-jade"}
           >
@@ -186,7 +186,7 @@ export function CanonTab({
           </strong>{" "}
           章
         </span>
-        <span>建议按「章节 → 审稿 → 记入设定」逐步补齐。</span>
+        <span>建议按「章节 → 审稿 → 记入事实库」逐步补齐。</span>
         {batchCandidates.length ? (
           <Button
             size="sm"
@@ -203,7 +203,7 @@ export function CanonTab({
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           {
-            label: "设定事实",
+            label: "确认事实",
             value: data?.facts.length || 0,
             icon: Database,
           },
@@ -256,7 +256,7 @@ export function CanonTab({
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h3 className="serif text-base font-semibold text-ink">
-                  设定事实
+                  确认事实
                 </h3>
                 <p className="mt-0.5 text-[10px] text-ink-mute">
                   作者确认后才算数；AI 的推测不会自动进入这里。
@@ -315,8 +315,8 @@ export function CanonTab({
               <EmptyState
                 className="py-8"
                 icon={<Database className="h-4 w-4" />}
-                title="还没有设定事实"
-                description="打开章节编辑器，点「审稿」→「记入设定」，确认后就会沉淀到这里。"
+                title="还没有确认事实"
+                description="打开章节编辑器，点「审稿」→「记入事实库」，确认后就会沉淀到这里。"
                 action={
                   <Button
                     size="sm"
@@ -478,7 +478,7 @@ export function CanonTab({
                 className="py-8"
                 icon={<Users className="h-4 w-4" />}
                 title="还没有人物状态"
-                description="从章节记入设定后，人物的位置、目标和知识会出现在这里。"
+                description="从章节记入事实库后，人物的位置、目标和知识会出现在这里。"
               />
             )}
           </section>
@@ -530,7 +530,7 @@ export function CanonTab({
                 className="py-8"
                 icon={<Clock3 className="h-4 w-4" />}
                 title="还没有时间线事件"
-                description="章节记入设定会同时提取关键事件。"
+                description="章节记入事实库会同时提取关键事件。"
               />
             )}
           </section>
@@ -585,10 +585,10 @@ export function CanonTab({
         loading={deleting}
         title={
           deleteInfo?.type === "fact"
-            ? "删除这条设定事实？"
+            ? "删除这条确认事实？"
             : "删除这条剧情线？"
         }
-        description="删除后 AI 将不再把它当作设定事实或未回收线索。"
+        description="删除后 AI 将不再把它当作确认事实或未回收线索。"
         note="正文不会受到影响；如需恢复，需要重新添加或从章节重新记入。"
         confirmText="确认删除"
       />
@@ -644,7 +644,7 @@ function FactModal({
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "保存失败");
-      toast(fact ? "设定事实已更新。" : "已加入设定事实库。");
+      toast(fact ? "确认事实已更新。" : "已加入事实库。");
       await onSaved();
       onClose();
     } catch (err) {
@@ -658,8 +658,8 @@ function FactModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={fact ? "编辑设定事实" : "新增设定事实"}
-      description="只有作者确认过的内容才会进入设定事实库，AI 的推测不要放进来。"
+      title={fact ? "编辑确认事实" : "新增确认事实"}
+      description="只有作者确认过的内容才会进入事实库，AI 的推测不要放进来。"
       size="md"
       footer={
         <>

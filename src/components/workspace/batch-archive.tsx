@@ -283,7 +283,7 @@ export function BatchArchiveModal({
     setProgress("");
     setStep("done");
     onFinished();
-    toast(`已记入 ${nextTotals.chapters} 章到设定事实库。`);
+    toast(`已记入 ${nextTotals.chapters} 章到事实库。`);
   }
 
   const selectedCount = items.reduce(
@@ -303,7 +303,7 @@ export function BatchArchiveModal({
         onClose();
       }}
       title="批量记入已完稿章节"
-      description="逐章提取记忆，统一确认后记入设定。不会自动改动正文。"
+      description="逐章提取记忆，统一确认后记入事实库。不会自动改动正文。"
       size="xl"
       footer={
         <Button
@@ -530,7 +530,7 @@ export function BatchArchiveModal({
                 />
 
                 {item.proposal.facts.length ? (
-                  <Section title="设定事实" count={item.proposal.facts.length}>
+                  <Section title="确认事实" count={item.proposal.facts.length}>
                     {item.proposal.facts.map((fact, index) => {
                       const key = `fact-${index}`;
                       return (
@@ -646,7 +646,7 @@ export function BatchArchiveModal({
           <Spinner className="h-5 w-5 text-cinnabar" />
           <p className="serif mt-3 text-sm text-ink-soft">{progress}</p>
           <p className="mt-1 text-[10px] text-ink-mute">
-            正在记入设定，请保持页面打开
+            正在记入事实库，请保持页面打开
           </p>
         </div>
       ) : null}

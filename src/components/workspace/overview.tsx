@@ -59,7 +59,7 @@ export function OverviewTab({
     },
     {
       label: "搭建世界观",
-      hint: `${entries.length} 条设定`,
+      hint: `${entries.length} 条世界观条目`,
       done: entries.length > 0,
       action: () => onNavigate("entries"),
     },
@@ -108,7 +108,7 @@ export function OverviewTab({
           label="世界与人物"
           value={`${entries.length + characters.length}`}
           suffix="条"
-          hint={`${entries.length} 设定 · ${characters.length} 角色`}
+          hint={`${entries.length} 条目 · ${characters.length} 角色`}
         />
         <Metric
           label="长期记忆"
@@ -129,7 +129,7 @@ export function OverviewTab({
                   onClick={() => onNavigate("entries")}
                   className="inline-flex items-center gap-1 text-[11px] text-ink-mute transition hover:text-cinnabar"
                 >
-                  设定集
+                  世界观
                   <ArrowUpRight className="h-3 w-3" />
                 </button>
               }

@@ -507,7 +507,7 @@ export function ChapterEditor({
         </button>
         <button
           onClick={() => setDoctorOpen(true)}
-          title="连续性审稿与记入设定"
+          title="连续性审稿与记入事实库"
           className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
         >
           <ShieldCheck className="h-3.5 w-3.5" />

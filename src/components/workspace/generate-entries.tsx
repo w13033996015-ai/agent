@@ -128,7 +128,7 @@ export function GenerateEntriesModal({
       if (!res.ok) throw new Error(data.error || "保存失败");
       toast(
         isWorld
-          ? `已加入 ${selected.size} 条世界观设定。`
+          ? `已加入 ${selected.size} 条世界观。`
           : `已加入 ${selected.size} 位角色。`
       );
       onApplied();
@@ -160,7 +160,7 @@ export function GenerateEntriesModal({
       title={isWorld ? "AI 搭建世界观" : "AI 塑造人物"}
       description={
         isWorld
-          ? "AI 会基于作品资料生成可直接用于情节的设定草案，可勾选后加入。"
+          ? "AI 会基于作品资料生成可直接用于情节的世界观条目草案，可勾选后加入。"
           : "AI 会根据故事核心生成一组有冲突、有弱点的人物草案，可勾选后加入。"
       }
       size="xl"

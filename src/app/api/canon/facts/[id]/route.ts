@@ -26,7 +26,7 @@ export async function PATCH(req: Request, { params }: Params) {
     updateCanonFact(id, patch);
     return ok({ success: true });
   } catch (error) {
-    return jsonError(error, "更新设定事实失败。");
+    return jsonError(error, "更新确认事实失败。");
   }
 }
 
@@ -36,6 +36,6 @@ export async function DELETE(_req: Request, { params }: Params) {
     deleteCanonFact(id);
     return ok({ success: true });
   } catch (error) {
-    return jsonError(error, "删除设定事实失败。");
+    return jsonError(error, "删除确认事实失败。");
   }
 }

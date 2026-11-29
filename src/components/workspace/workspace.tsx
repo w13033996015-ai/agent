@@ -49,9 +49,9 @@ const TABS: Array<{
 }> = [
   { id: "overview", label: "概览" },
   { id: "batch", label: "批量生成" },
-  { id: "entries", label: "设定" },
+  { id: "entries", label: "世界观" },
   { id: "characters", label: "角色" },
-  { id: "canon", label: "设定事实库" },
+  { id: "canon", label: "事实库" },
   { id: "outline", label: "大纲" },
   { id: "chapters", label: "章节" },
   { id: "director", label: "自动写作", advancedOnly: true },
@@ -220,7 +220,7 @@ export function Workspace({
         {!hasKey ? (
           <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-gold/30 bg-gold-wash/60 px-4 py-2.5 text-[11px] text-[#6f5728]">
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            <span>AI 功能尚未启用。配置模型后，才能生成设定、大纲与正文。</span>
+            <span>AI 功能尚未启用。配置模型后，才能生成世界观、大纲与正文。</span>
             <Link
               href="/settings"
               className="ml-auto inline-flex items-center gap-1 font-medium underline decoration-gold/40 underline-offset-4 hover:decoration-gold"

@@ -53,8 +53,8 @@ export default async function HomePage({
             的地方。
           </h1>
           <p className="mt-6 max-w-xl text-sm leading-7 text-ink-soft">
-            从一句设定到一整部作品。让 AI
-            记住你的世界、人物与伏笔，陪你完成设定、大纲与每一章的落笔。
+            从一条世界观到一整部作品。让 AI
+            记住你的世界、人物与伏笔，陪你完成世界观、大纲与每一章的落笔。
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -168,7 +168,7 @@ export default async function HomePage({
             </h3>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-ink-mute">
               给故事起一个名字，剩下的交给灵感与 AI——
-              设定、人物、大纲、章节，都可以慢慢长出来。
+              世界观、人物、大纲、章节，都可以慢慢长出来。
             </p>
             <div className="mt-6">
               <CreateProject

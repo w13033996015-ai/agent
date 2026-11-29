@@ -35,7 +35,7 @@ export function projectSystemPrompt(
 
 【创作准则】
 1. 严格遵循下方提供的世界观、人物与情节设定，不擅自改动事实、人物关系或时间线。
-2. 信息冲突时，优先级为：设定事实 > 剧情摘要 > 章节大纲 > 当前草稿。以设定事实为准。
+2. 信息冲突时，优先级为：确认事实 > 剧情摘要 > 章节大纲 > 当前草稿。以确认事实为准。
 3. 用具体的场景、动作、感官细节和潜台词推进叙事；避免概述式流水账、堆砌形容词与陈词滥调。
 4. 人物对话必须符合其身份、经历、年龄与说话习惯，不同角色应有可辨识的语气。
 5. 保持叙述人称、视角与时空衔接统一；注意承接前文的情绪与悬念。
@@ -51,7 +51,7 @@ export function projectSystemPrompt(
   if (role === "discuss") {
     return `${base}
 
-现在处于「创作讨论」模式：你可以分析剧情、诊断问题、提出修改建议、回答作者关于设定与人物的问题。
+现在处于「创作讨论」模式：你可以分析剧情、诊断问题、提出修改建议、回答作者关于世界观与人物的问题。
 除非作者明确要求你写正文，否则不要直接续写小说。回答用中文，直接、具体、有条理，不必客套寒暄。
 
 【回答格式】
@@ -91,7 +91,7 @@ export function buildBookContext(
       budget -= line.length;
       lines.push(line);
     }
-    parts.push(`【世界观设定】\n${lines.join("\n")}`);
+    parts.push(`【世界观】\n${lines.join("\n")}`);
   }
 
   const characters = listCharacters(projectId);
@@ -135,7 +135,7 @@ export function buildBookContext(
       lines.push(line);
     }
     parts.push(
-      `【设定事实】\n以下内容已经作者确认，是当前作品的设定事实：\n${lines.join("\n")}`
+      `【确认事实】\n以下内容已经作者确认，是当前作品的确认事实：\n${lines.join("\n")}`
     );
   }
 
@@ -442,7 +442,7 @@ export function buildRevisionSuggestionMessages(input: {
 - 生成 2–3 个方案，按推荐程度排序。
 - 正文批注：text 必须是可以完整替换「选中原文」的正文，不要包含分析、引号、标题或「建议替换为」之类的前缀。
 - 大纲批注：text 必须是重写后的完整章节大纲（120–250 字），不是片段建议。
-- 必须保持人物、设定、时间线与前文一致；不要顺带改动其他段落。
+- 必须保持人物、世界观、时间线与前文一致；不要顺带改动其他段落。
 - 各方案必须有实际差异，不能只是同义改写。`;
 
   const currentContent = (input.content || chapter.content || "").trim();
@@ -491,10 +491,10 @@ export function buildCanonExtractionMessages(input: {
   const content = (input.content || chapter.content || "").trim();
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是长篇小说的「记忆管理员」。你的任务是从本章中提取可以记入设定的结构化信息，供后续章节保持连续性。
+你现在的身份是长篇小说的「记忆管理员」。你的任务是从本章中提取可以记入事实库的结构化信息，供后续章节保持连续性。
 规则：
 - 只提取本章正文中明确发生、明确揭示或明确改变的内容，不推断、不补写。
-- 区分「事实」和「角色猜测」；角色误以为的事情不能写成设定事实。
+- 区分「事实」和「角色猜测」；角色误以为的事情不能写成确认事实。
 - 每条 fact 尽量附上一句本章原文作为 quote。
 - characterStates 只写本章结束时发生变化的角色状态；没有变化就不要写。
 - threads 记录本章新埋下、推进或回收的剧情线；没有就留空。
@@ -505,7 +505,7 @@ export function buildCanonExtractionMessages(input: {
 {
   "summary": "本章剧情摘要",
   "facts": [
-    { "category": "世界规则|人物|地点|势力|物品|历史|其他", "statement": "可记入设定的事实", "quote": "本章原文短句" }
+    { "category": "世界规则|人物|地点|势力|物品|历史|其他", "statement": "可记入事实库的事实", "quote": "本章原文短句" }
   ],
   "characterStates": [
     { "name": "角色名", "location": "所在", "goal": "当前目标", "knowledge": "已经知道的关键信息", "inventory": "持有物", "condition": "身体/心理状态", "relationships": "关系变化" }
@@ -523,7 +523,7 @@ export function buildCanonExtractionMessages(input: {
   }${context ? `\n${context}\n` : ""}
 【本章正文（可能包含尚未保存的修改）】\n${clip(content, 18000) || "（本章暂无正文）"}
 
-请提取可以记入设定的信息。`;
+请提取可以记入事实库的信息。`;
 
   return {
     system,
@@ -549,10 +549,10 @@ export function buildContinuityReviewMessages(input: {
   const content = (input.content || chapter.content || "").trim();
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是长篇小说的「连续性审稿编辑」。你唯一的目标是找出本章与设定事实、人物当前状态、时间线、伏笔或全书大纲之间的具体矛盾。
+你现在的身份是长篇小说的「连续性审稿编辑」。你唯一的目标是找出本章与确认事实、人物当前状态、时间线、伏笔或全书大纲之间的具体矛盾。
 规则：
 - 只报告有证据的问题，不做文风、节奏或审美评价。
-- 每条问题必须说明冲突双方：本章原文 vs 哪条设定事实/前文/大纲。
+- 每条问题必须说明冲突双方：本章原文 vs 哪条确认事实/前文/大纲。
 - 没有足够证据时宁可不报，不要编造前文。
 - quote 必须从本章正文中逐字摘取一小段（最多 100 字）；找不到合适原文就留空字符串。
 - severity：blocking=会让读者明显出戏的硬矛盾；warning=可能有问题；info=提醒。
@@ -566,7 +566,7 @@ export function buildContinuityReviewMessages(input: {
       "severity": "blocking|warning|info",
       "category": "人物|时间线|设定|情节|伏笔|其他",
       "issue": "具体矛盾是什么",
-      "evidence": "与哪条设定事实/前文冲突",
+      "evidence": "与哪条确认事实/前文冲突",
       "suggestion": "怎么改",
       "quote": "本章原文片段"
     }
@@ -703,7 +703,7 @@ ${clip(content, 16000) || "（本章暂无正文）"}`;
       taskPrompt = `请为这部小说设计一份分卷分章大纲，共约 ${count} 章。
 
 要求：
-- 依据现有作品设定、人物与前情，设计完整、有因果链条的故事推进；
+- 依据现有作品资料、人物与前情，设计完整、有因果链条的故事推进；
 - 每卷 6–12 章，卷名与章节名要有文学质感，避免「第X章：xxx」之外的模板化命名；
 - 每章 summary 用 120–200 字写清：场景、出场人物、核心冲突、转折、结果与埋下的钩子；
 - 章节顺序即叙事顺序，节奏要有张弛，高潮前后安排缓冲章；
@@ -727,7 +727,7 @@ ${buildOutlineContext(input.projectId)}
       break;
     }
     case "characters": {
-      taskPrompt = `请根据作品设定，设计 6–8 位核心与重要配角。
+      taskPrompt = `请根据作品资料，设计 6–8 位核心与重要配角。
 
 要求：
 - 角色之间要有清晰的欲望冲突、关系张力与立场差异；
@@ -755,10 +755,10 @@ ${buildOutlineContext(input.projectId)}
       break;
     }
     case "world": {
-      taskPrompt = `请根据作品设定，设计 8–12 条核心世界观设定，覆盖地点、势力、规则、历史、物品等。
+      taskPrompt = `请根据作品资料，设计 8–12 条核心世界观，覆盖地点、势力、规则、历史、物品等。
 
 要求：
-- 每条设定都要能直接服务于情节或人物冲突，避免百科全书式的空泛罗列；
+- 每条世界观条目都要能直接服务于情节或人物冲突，避免百科全书式的空泛罗列；
 - category 从「世界观 / 地点 / 势力 / 物品 / 规则 / 历史 / 其他」中选择；
 - content 每条 80–200 字，具体、有画面感、可被写进场景；
 - tags 用 1–3 个逗号分隔的关键词。
@@ -769,7 +769,7 @@ ${buildOutlineContext(input.projectId)}
     {
       "category": "地点",
       "name": "名称",
-      "content": "设定内容",
+      "content": "条目内容",
       "tags": "关键词1,关键词2"
     }
   ]
@@ -842,7 +842,7 @@ export function buildBookAuditMessages(projectId: string): {
 5. 已写章节与剧情摘要、章节大纲、卷目标之间是否冲突。
 
 规则：
-- 只基于提供的设定事实、章节大纲、剧情摘要和人物资料判断，不要编造未写的情节。
+- 只基于提供的确认事实、章节大纲、剧情摘要和人物资料判断，不要编造未写的情节。
 - 证据不足时必须标记为 warning，并写明「需要核对什么」，不要当作硬矛盾。
 - 每条问题用章节能识别的标题标注；chapters 里只填已有章节标题。
 - 最多报告 12 条；优先 blocking，其次 warning，info 只用于提醒。
@@ -856,7 +856,7 @@ export function buildBookAuditMessages(projectId: string): {
       "severity": "blocking|warning|info",
       "category": "人物|时间线|设定|情节|伏笔|其他",
       "issue": "具体问题",
-      "evidence": "与哪几章/哪条设定事实冲突，引用材料",
+      "evidence": "与哪几章/哪条确认事实冲突，引用材料",
       "suggestion": "怎么修",
       "chapters": ["相关章节标题"]
     }
@@ -940,10 +940,10 @@ export function buildChapterImpactMessages(input: {
 
   const system = `${projectSystemPrompt(project, "planner")}
 
-你现在的身份是「设定变更影响检查编辑」。作者刚修改了本章正文。你要判断：本章的改动可能影响哪些后续章节、人物状态、剧情线或设定。
+你现在的身份是「事实变更影响检查编辑」。作者刚修改了本章正文。你要判断：本章的改动可能影响哪些后续章节、人物状态、剧情线或世界观。
 规则：
-- 只基于提供的本章正文、旧设定依赖、后续章节大纲/剧情摘要判断，不要编造未写的情节。
-- 如果本章尚未记入设定，只能基于当前正文与后续摘要做推断，要明确说明置信度有限。
+- 只基于提供的本章正文、旧事实依赖、后续章节大纲/剧情摘要判断，不要编造未写的情节。
+- 如果本章尚未记入事实库，只能基于当前正文与后续摘要做推断，要明确说明置信度有限。
 - 影响等级：high=必须改后续；medium=很可能需要核对；low=仅提醒。
 - 只报告有具体理由的影响，不要泛泛说“可能影响人物”。
 - 不重写正文，只输出分析。
@@ -955,7 +955,7 @@ export function buildChapterImpactMessages(input: {
     {
       "chapter": "后续章节标题（必须来自提供的后续章节列表）",
       "severity": "high|medium|low",
-      "reason": "为什么受影响，指向具体设定/人物/事件"
+      "reason": "为什么受影响，指向具体世界观/人物/事件"
     }
   ]
 }`;
@@ -963,8 +963,8 @@ export function buildChapterImpactMessages(input: {
   const user = `【本章】\n${chapter.title}\n${
     chapter.summary ? `本章大纲：${chapter.summary}\n` : ""
   }
-【本章已归档的设定依赖】
-${dependencyLines.length ? dependencyLines.join("\n") : "（本章尚未记入设定）"}
+【本章已归档的事实依赖】
+${dependencyLines.length ? dependencyLines.join("\n") : "（本章尚未记入事实库）"}
 
 ${context}
 
@@ -1001,7 +1001,7 @@ export function buildDirectorPlanMessages(input: {
 你现在的身份是这部小说的「自动写作」。在正式写本章之前，先制定一份可执行的本章拍摄计划，供写作 Agent 使用。
 规则：
 - 只做本章，不要扩展到后续多章。
-- 必须依据已提供的设定事实、人物状态、伏笔、时间线、本章大纲和剧情摘要。
+- 必须依据已提供的确认事实、人物状态、伏笔、时间线、本章大纲和剧情摘要。
 - 计划要具体到场景与动作，不要写空泛的主题分析。
 - 不要写正文，不要输出 JSON，不要使用 Markdown 标题。
 - 全文控制在 350–650 字。
@@ -1088,8 +1088,8 @@ export function buildProjectChangeProposalMessages(input: {
   const context = [
     `【作品】${project.title}${project.genre ? ` · ${project.genre}` : ""}`,
     entryLines.length
-      ? `【现有世界观设定】\n${entryLines.join("\n")}`
-      : "【现有世界观设定】\n（空）",
+      ? `【现有世界观】\n${entryLines.join("\n")}`
+      : "【现有世界观】\n（空）",
     characterLines.length
       ? `【现有人物】\n${characterLines.join("\n")}`
       : "【现有人物】\n（空）",
@@ -1100,8 +1100,8 @@ export function buildProjectChangeProposalMessages(input: {
       ? `【现有章节】\n${chapterLines.join("\n")}`
       : "【现有章节】\n（空）",
     factLines.length
-      ? `【现有设定事实】\n${factLines.join("\n")}`
-      : "【现有设定事实】\n（空）",
+      ? `【现有确认事实】\n${factLines.join("\n")}`
+      : "【现有确认事实】\n（空）",
     threadLines.length
       ? `【现有剧情线】\n${threadLines.join("\n")}`
       : "【现有剧情线】\n（空）",

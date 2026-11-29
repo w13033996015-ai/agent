@@ -412,7 +412,7 @@ export function AIPanel({
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {[
-                      `${entryCount} 条设定`,
+                      `${entryCount} 条世界观条目`,
                       `${characterCount} 位角色`,
                       `${recapCount} 章剧情摘要`,
                       "本章大纲",
@@ -448,7 +448,7 @@ export function AIPanel({
                   开始生成
                 </Button>
                 <p className="mt-2 text-center text-[9px] leading-4 text-ink-mute">
-                  AI 会自动读取设定、人物、剧情摘要与本章大纲
+                  AI 会自动读取世界观、人物、剧情摘要与本章大纲
                 </p>
               </div>
             </>
@@ -613,7 +613,7 @@ export function AIPanel({
                   卡住了？可以和我聊聊这一章。
                 </p>
                 <p className="mt-1 text-[10px] leading-5 text-ink-mute">
-                  AI 已经读过你的设定、人物、大纲和剧情摘要。
+                  AI 已经读过你的世界观、人物、大纲和剧情摘要。
                 </p>
                 <div className="mt-3 space-y-1.5">
                   {[
