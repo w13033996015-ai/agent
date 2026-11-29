@@ -924,7 +924,11 @@ export function listVersions(chapterId: string) {
   }>;
 }
 
-export function createVersion(chapterId: string, note = "") {
+export function createVersionWithContent(
+  chapterId: string,
+  content: string,
+  note = ""
+) {
   const chapter = getChapter(chapterId);
   if (!chapter) throw new Error("章节不存在");
   const id = uid();
@@ -932,8 +936,14 @@ export function createVersion(chapterId: string, note = "") {
     .prepare(
       "INSERT INTO chapter_versions (id, chapter_id, content, word_count, note, created_at) VALUES (?, ?, ?, ?, ?, ?)"
     )
-    .run(id, chapterId, chapter.content, chapter.word_count, note, now());
+    .run(id, chapterId, content, countWords(content), note, now());
   return id;
+}
+
+export function createVersion(chapterId: string, note = "") {
+  const chapter = getChapter(chapterId);
+  if (!chapter) throw new Error("章节不存在");
+  return createVersionWithContent(chapterId, chapter.content, note);
 }
 
 export function getVersion(id: string) {

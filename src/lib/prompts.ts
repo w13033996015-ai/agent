@@ -13,7 +13,7 @@ import {
   listTimelineEvents,
   listVolumes,
 } from "./db";
-import { Project } from "./types";
+import { ContinuityIssue, Project } from "./types";
 
 function clip(text: string, max: number): string {
   const t = (text || "").trim();
@@ -478,6 +478,67 @@ export function buildRevisionSuggestionMessages(input: {
   };
 }
 
+export function buildIssueFixMessages(input: {
+  projectId: string;
+  chapterId: string;
+  content: string;
+  issue: ContinuityIssue;
+}): { messages: ChatMessage[]; system: string } {
+  const project = getProject(input.projectId);
+  const chapter = getChapter(input.chapterId);
+  if (!project || !chapter) throw new Error("章节或作品不存在");
+
+  const context = buildBookContext(input.projectId, input.chapterId);
+  const system = `${projectSystemPrompt(project, "discuss")}
+
+你现在的任务是根据一条审稿意见，生成可以直接替换原文的修改方案。
+只输出一个 JSON 对象，不要输出 Markdown 或解释：
+{
+  "diagnosis": "80 字内指出这段文字的问题",
+  "anchor": "要从正文中替换掉的原文，必须逐字摘录；如果上面已经给出原文，就原样返回",
+  "suggestions": [
+    {
+      "label": "方案名（如：补一句解释 / 改成更克制的写法）",
+      "reason": "一句话说明为什么这样改",
+      "text": "可以直接替换 anchor 的完整文本"
+    }
+  ]
+}
+
+规则：
+- 生成 2–3 个方案，按推荐程度排序。
+- anchor 必须是本章正文中真实存在的连续文字，最多 100 字；不要改写、不要用省略号拼接。
+- text 必须能完整替换 anchor，不要包含分析、引号、标题或「建议替换为」之类的前缀。
+- 只修改 anchor，不顺手改动其他段落。
+- 必须保持人物、世界观、事实库、时间线与前文一致。
+- 不要解决审稿意见之外的问题；如果意见本身不成立，可以给一个最小修正版本。`;
+
+  const user = `${context}
+
+【本章当前正文（可能包含尚未保存的修改）】
+${clip(input.content, 18000) || "（暂无正文）"}
+
+【审稿意见】
+严重级别：${input.issue.severity}
+分类：${input.issue.category}
+问题：${input.issue.issue}
+依据：${input.issue.evidence || "（无）"}
+建议：${input.issue.suggestion || "（无）"}
+
+【需要替换的原文】
+${clip(input.issue.quote, 5000) || "（审稿时没有定位到原文。请从本章正文中找出最能代表这个问题的一小段原文，逐字放进 anchor）"}
+
+请生成可以直接应用的修改方案。`;
+
+  return {
+    system,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  };
+}
+
 export function buildCanonExtractionMessages(input: {
   projectId: string;
   chapterId: string;
@@ -554,7 +615,7 @@ export function buildContinuityReviewMessages(input: {
 - 只报告有证据的问题，不做文风、节奏或审美评价。
 - 每条问题必须说明冲突双方：本章原文 vs 哪条确认事实/前文/大纲。
 - 没有足够证据时宁可不报，不要编造前文。
-- quote 必须从本章正文中逐字摘取一小段（最多 100 字）；找不到合适原文就留空字符串。
+- quote 必须从本章正文中逐字摘取一小段（10–80 字），优先选直接体现矛盾的那一句；即使是结构问题，也要引用最相关的一句原文作为定位锚点，不要留空。
 - severity：blocking=会让读者明显出戏的硬矛盾；warning=可能有问题；info=提醒。
 - 如果没有任何问题，issues 返回空数组，不要为了凑数硬找。
 

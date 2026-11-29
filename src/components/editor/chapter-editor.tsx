@@ -818,6 +818,11 @@ export function ChapterEditor({
           setRecapStale(false);
         }}
         onRevisionCreated={() => setRevisionCount((count) => count + 1)}
+        onContentApplied={(next) => {
+          setContent(next);
+          if (status === "outline") setStatus("drafting");
+          if (recap.trim()) setRecapStale(true);
+        }}
       />
     </div>
   );

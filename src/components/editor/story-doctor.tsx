@@ -1,5 +1,6 @@
 "use client";
 
+import { IssueFixModal } from "@/components/editor/issue-fix-modal";
 import { Badge, Button, Modal, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -15,12 +16,14 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Database,
+  EyeOff,
   GitBranch,
   MessageSquarePlus,
   Save,
   ShieldCheck,
   Sparkles,
   Users,
+  Wand2,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -50,6 +53,7 @@ export function StoryDoctorModal({
   model,
   onRecapSaved,
   onRevisionCreated,
+  onContentApplied,
 }: {
   open: boolean;
   onClose: () => void;
@@ -63,6 +67,7 @@ export function StoryDoctorModal({
   model: string;
   onRecapSaved?: (recap: string) => void;
   onRevisionCreated?: () => void;
+  onContentApplied?: (next: string) => void;
 }) {
   const [tab, setTab] = useState<"review" | "memory" | "impact">("review");
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -72,6 +77,9 @@ export function StoryDoctorModal({
   );
   const [converting, setConverting] = useState<number | null>(null);
   const [converted, setConverted] = useState<Set<number>>(new Set());
+  const [applied, setApplied] = useState<Set<number>>(new Set());
+  const [ignored, setIgnored] = useState<Set<number>>(new Set());
+  const [fixIndex, setFixIndex] = useState<number | null>(null);
 
   const [extractLoading, setExtractLoading] = useState(false);
   const [memoryError, setMemoryError] = useState("");
@@ -110,6 +118,9 @@ export function StoryDoctorModal({
     setReviewError("");
     setReviewResult(null);
     setConverted(new Set());
+    setApplied(new Set());
+    setIgnored(new Set());
+    setFixIndex(null);
     try {
       const res = await fetch(`/api/chapters/${chapterId}/continuity`, {
         method: "POST",
@@ -180,6 +191,22 @@ export function StoryDoctorModal({
     } finally {
       setConverting(null);
     }
+  }
+
+  function toggleIgnored(index: number) {
+    setIgnored((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }
+
+  function handleFixApplied(next: string) {
+    if (fixIndex === null) return;
+    setApplied((prev) => new Set(prev).add(fixIndex));
+    setFixIndex(null);
+    onContentApplied?.(next);
   }
 
   async function extractCanon() {
@@ -361,7 +388,7 @@ export function StoryDoctorModal({
                   让审稿编辑对照事实库、人物状态、时间线和全书大纲
                 </p>
                 <p className="mt-1 text-[10px] leading-5 text-ink-mute">
-                  只报有证据的矛盾，不评价文风。问题可以直接转成修订批注。
+                  只报有证据的矛盾，不评价文风。能定位到原文的问题可以直接采纳修改，其余加入修订继续讨论。
                 </p>
               </div>
               <Button
@@ -425,6 +452,12 @@ export function StoryDoctorModal({
                         {converted.has(index) ? (
                           <Badge tone="jade">已转批注</Badge>
                         ) : null}
+                        {applied.has(index) ? (
+                          <Badge tone="jade">已修改</Badge>
+                        ) : null}
+                        {ignored.has(index) ? (
+                          <Badge tone="neutral">已忽略</Badge>
+                        ) : null}
                       </div>
                       <p className="mt-2 text-[11px] leading-5 text-ink">
                         {issue.issue}
@@ -444,7 +477,32 @@ export function StoryDoctorModal({
                           原文：{issue.quote}
                         </p>
                       ) : null}
-                      <div className="mt-2 flex justify-end">
+                      <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="seal"
+                          onClick={() => setFixIndex(index)}
+                          disabled={
+                            chapterStatus === "done" ||
+                            (Boolean(issue.quote) &&
+                              !content.includes(issue.quote)) ||
+                            converted.has(index) ||
+                            applied.has(index) ||
+                            ignored.has(index) ||
+                            converting !== null ||
+                            fixIndex !== null
+                          }
+                          title={
+                            issue.quote && !content.includes(issue.quote)
+                              ? "这条意见引用的原文已经变化，请重新审稿"
+                              : !issue.quote
+                                ? "AI 会先从本章正文中定位要修改的原文"
+                                : undefined
+                          }
+                        >
+                          <Wand2 className="h-3 w-3" />
+                          {applied.has(index) ? "已修改" : "采纳并修改"}
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -453,12 +511,35 @@ export function StoryDoctorModal({
                           disabled={
                             chapterStatus === "done" ||
                             !issue.quote ||
+                            !content.includes(issue.quote) ||
                             converted.has(index) ||
+                            applied.has(index) ||
+                            ignored.has(index) ||
                             converting !== null
+                          }
+                          title={
+                            !issue.quote
+                              ? "没有定位到原文，无法创建正文批注；可先「采纳并修改」或手动选中原文"
+                              : !content.includes(issue.quote)
+                                ? "这条意见引用的原文已经变化，请重新审稿"
+                                : undefined
                           }
                         >
                           <MessageSquarePlus className="h-3 w-3" />
-                          {converted.has(index) ? "已转批注" : "转为修订批注"}
+                          {converted.has(index) ? "已转批注" : "加入修订"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => toggleIgnored(index)}
+                          disabled={
+                            converted.has(index) ||
+                            applied.has(index) ||
+                            converting !== null
+                          }
+                        >
+                          <EyeOff className="h-3 w-3" />
+                          {ignored.has(index) ? "已忽略" : "忽略"}
                         </Button>
                       </div>
                     </div>
@@ -898,6 +979,16 @@ export function StoryDoctorModal({
           本章大纲：{chapterSummary}
         </p>
       ) : null}
+
+      <IssueFixModal
+        open={fixIndex !== null}
+        onClose={() => setFixIndex(null)}
+        chapterId={chapterId}
+        issue={fixIndex !== null ? reviewResult?.issues[fixIndex] ?? null : null}
+        content={content}
+        hasKey={hasKey}
+        onApplied={handleFixApplied}
+      />
     </Modal>
   );
 }
