@@ -1,0 +1,488 @@
+app:
+  description: 从一句创意生成 30~60 秒竖屏漫剧样片：剧本 → 分镜 → 渲染网关 → 成片。
+  icon: 🎬
+  icon_background: '#FFF1E0'
+  mode: workflow
+  name: 漫剧视频生成（LLM 创作版）
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.3.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+      - data:
+          isInIteration: false
+          sourceType: start
+          targetType: llm
+        id: start-source-llm-target
+        source: start
+        sourceHandle: source
+        target: llm
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: llm
+          targetType: code
+        id: llm-source-parse-target
+        source: llm
+        sourceHandle: source
+        target: parse
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: code
+          targetType: http-request
+        id: parse-source-http-target
+        source: parse
+        sourceHandle: source
+        target: http
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: http-request
+          targetType: code
+        id: http-source-format-target
+        source: http
+        sourceHandle: source
+        target: format
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: code
+          targetType: end
+        id: format-source-end-target
+        source: format
+        sourceHandle: source
+        target: end
+        targetHandle: target
+        type: custom
+        zIndex: 0
+    nodes:
+      - data:
+          desc: ''
+          selected: false
+          title: 开始
+          type: start
+          variables:
+            - label: 故事创意
+              max_length: 300
+              options: []
+              required: true
+              type: text-input
+              variable: idea
+            - label: 画风
+              max_length: 60
+              options: []
+              required: false
+              type: text-input
+              variable: style
+            - label: 目标时长（秒）
+              max_length: 10
+              options: []
+              required: false
+              type: text-input
+              variable: duration
+            - label: 视频服务（mock / mock-async / zhipu / volcengine / kling）
+              max_length: 30
+              options: []
+              required: false
+              type: text-input
+              variable: provider
+            - label: 配音音色
+              max_length: 60
+              options: []
+              required: false
+              type: text-input
+              variable: voice
+            - label: 角色参考图 URL
+              max_length: 500
+              options: []
+              required: false
+              type: text-input
+              variable: reference_image
+        height: 240
+        id: start
+        position:
+          x: 40
+          y: 260
+        positionAbsolute:
+          x: 40
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          context:
+            enabled: false
+            variable_selector: []
+          desc: ''
+          model:
+            completion_params:
+              temperature: 0.7
+            mode: chat
+            name: gpt-4o-mini
+            provider: langgenius/openai/openai
+          prompt_template:
+            - role: system
+              text: |
+                你是资深竖屏漫剧编导。把一句创意扩写成 30~60 秒、强钩子的短剧分镜，只输出 JSON。
+
+                硬性要求：
+                1. 竖屏 9:16 构图，主体居中偏上，避免人物太小的大远景。
+                2. 5~9 个镜头，每个镜头 4~7 秒，总时长接近目标时长。
+                3. subtitle 是旁白或台词，每条不超过 22 个汉字，口语化、有钩子，不写「镜头/画面」等说明。
+                4. prompt 只描述可见画面：角色固定外观、动作、场景、景别、光线、情绪、画风；禁止出现文字、字幕、logo、水印、分屏、拼图。
+                5. 先在 characters 里定义外观，再在每个 shot.prompt 中重复关键外观词，保证跨镜头一致。
+                6. 结构：前 3 秒抛钩子，中段升级悬念，结尾反转或留扣。
+                7. 不写暴力血腥、色情、政治敏感内容。
+                8. characters[].voice 从以下 Edge TTS 音色中选：zh-CN-XiaoxiaoNeural（温柔女声）、zh-CN-YunxiNeural（年轻男声）、zh-CN-YunjianNeural（低沉男声）、zh-CN-XiaoyiNeural（活泼女声）；不确定就留空。
+
+                只输出如下 JSON，不要 Markdown 代码块，不要解释：
+                {
+                  "title": "剧名，不超过 12 字",
+                  "logline": "一句话梗概",
+                  "characters": [
+                    {"name": "主角名", "appearance": "年龄、发型、服装、标志特征（跨镜头复用）", "voice": "zh-CN-XiaoxiaoNeural"}
+                  ],
+                  "shots": [
+                    {
+                      "id": 1,
+                      "duration": 5,
+                      "character": "主角名",
+                      "subtitle": "字幕或台词",
+                      "prompt": "中文画面提示词：角色关键外观 + 场景 + 动作 + 景别 + 光线 + 画风"
+                    }
+                  ]
+                }
+            - role: user
+              text: |
+                故事创意：{{#start.idea#}}
+                画风：{{#start.style#}}
+                目标时长：{{#start.duration#}} 秒
+                视频服务：{{#start.provider#}}
+
+                请直接输出 JSON。
+          selected: false
+          title: 剧本与分镜
+          type: llm
+          variables: []
+          vision:
+            enabled: false
+        height: 98
+        id: llm
+        position:
+          x: 360
+          y: 260
+        positionAbsolute:
+          x: 360
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          code: |
+            import json
+            import re
+
+
+            def main(llm_output: str, style: str = "", provider: str = "", voice: str = "", duration: str = "", reference_image: str = "") -> dict:
+                text = (llm_output or "").strip()
+                text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+                text = re.sub(r"\s*```$", "", text).strip()
+                left, right = text.find("{"), text.rfind("}")
+                if left < 0 or right <= left:
+                    raise ValueError("LLM 输出中没有找到 JSON 对象")
+                data = json.loads(text[left:right + 1])
+
+                allowed_voices = {
+                    "zh-CN-XiaoxiaoNeural",
+                    "zh-CN-YunxiNeural",
+                    "zh-CN-YunjianNeural",
+                    "zh-CN-XiaoyiNeural",
+                }
+
+                characters = []
+                for raw in (data.get("characters") or [])[:6]:
+                    name = str(raw.get("name") or "").strip()[:60]
+                    if not name:
+                        continue
+                    token = str(raw.get("consistency_token") or raw.get("appearance") or "").strip()[:400]
+                    voice_value = str(raw.get("voice") or "").strip()
+                    characters.append({
+                        "name": name,
+                        "aliases": [],
+                        "consistency_token": token,
+                        "appearance": str(raw.get("appearance") or "").strip()[:800],
+                        "reference_image": None,
+                        "voice": voice_value if voice_value in allowed_voices else None,
+                        "negative_prompt": str(raw.get("negative") or "").strip(),
+                        "description": str(raw.get("personality") or "").strip(),
+                    })
+                character_map = {item["name"]: item for item in characters}
+
+                shots = []
+                for index, item in enumerate((data.get("shots") or [])[:12]):
+                    prompt = str(item.get("prompt") or "").strip()
+                    if not prompt:
+                        continue
+                    try:
+                        shot_duration = float(item.get("duration") or 5)
+                    except (TypeError, ValueError):
+                        shot_duration = 5.0
+                    shot_duration = max(3.0, min(8.0, shot_duration))
+                    character_name = str(item.get("character") or "").strip()[:60]
+                    card = character_map.get(character_name)
+                    if card and card["consistency_token"]:
+                        token = card["consistency_token"]
+                        if token.casefold() not in prompt.casefold():
+                            prompt = token + "，" + prompt
+                    shot = {
+                        "id": str(item.get("id") or index + 1),
+                        "prompt": prompt,
+                        "subtitle": str(item.get("subtitle") or "").strip()[:120],
+                        "duration": round(shot_duration, 2),
+                        "character": character_name,
+                    }
+                    if card and card["voice"]:
+                        shot["voice"] = card["voice"]
+                    shots.append(shot)
+
+                if not shots:
+                    raise ValueError("LLM 没有返回有效的 shots")
+
+                title = str(data.get("title") or "").strip()[:24] or "未命名漫剧"
+                payload = {
+                    "title": title,
+                    "style": (style or "国漫厚涂").strip(),
+                    "provider": (provider or "mock").strip().lower(),
+                    "voice": (voice or "zh-CN-XiaoxiaoNeural").strip(),
+                    "tts": True,
+                    "intro": True,
+                    "reference_image": (reference_image or "").strip() or None,
+                    "character_bible": characters,
+                    "quality": "preview",
+                    "aspect_ratio": "9:16",
+                    "shots": shots,
+                }
+                return {
+                    "payload_json": json.dumps(payload, ensure_ascii=False),
+                    "shot_count": len(shots),
+                    "character_count": len(characters),
+                }
+          code_language: python3
+          desc: ''
+          outputs:
+            payload_json:
+              children: null
+              type: string
+            shot_count:
+              children: null
+              type: number
+            character_count:
+              children: null
+              type: number
+          selected: false
+          title: 解析分镜
+          type: code
+          variables:
+            - value_selector:
+                - llm
+                - text
+              variable: llm_output
+            - value_selector:
+                - start
+                - style
+              variable: style
+            - value_selector:
+                - start
+                - provider
+              variable: provider
+            - value_selector:
+                - start
+                - voice
+              variable: voice
+            - value_selector:
+                - start
+                - duration
+              variable: duration
+            - value_selector:
+                - start
+                - reference_image
+              variable: reference_image
+        height: 98
+        id: parse
+        position:
+          x: 680
+          y: 260
+        positionAbsolute:
+          x: 680
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          authorization:
+            config: null
+            type: no-auth
+          body:
+            data:
+              - id: payload
+                key: payload_json
+                type: text
+                value: '{{#parse.payload_json#}}'
+            type: x-www-form-urlencoded
+          desc: ''
+          headers: ''
+          method: post
+          params: ''
+          selected: false
+          title: 调用渲染网关
+          type: http-request
+          url: http://host.docker.internal:8000/api/v1/episodes/render-form
+          variables: []
+        height: 98
+        id: http
+        position:
+          x: 1000
+          y: 260
+        positionAbsolute:
+          x: 1000
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          code: |
+            import json
+
+
+            def main(body: str = "", status_code: int = 0) -> dict:
+                try:
+                    data = json.loads(body) if isinstance(body, str) else (body or {})
+                except Exception:
+                    return {
+                        "answer": "渲染网关返回了非 JSON 内容：\n" + str(body)[:500],
+                        "video_url": "",
+                    }
+
+                if not isinstance(data, dict) or data.get("status") != "succeeded":
+                    reason = ""
+                    if isinstance(data, dict):
+                        reason = data.get("error") or data.get("message") or str(data)[:500]
+                    else:
+                        reason = str(data)[:500]
+                    return {"answer": "渲染失败：" + str(reason), "video_url": ""}
+
+                url = data.get("preview_url") or data.get("video_url") or ""
+                cover = data.get("cover_preview_url") or data.get("cover_url") or ""
+                request_data = data.get("request") or {}
+                title = request_data.get("title") or "漫剧样片"
+                duration = float(data.get("duration") or 0)
+                count = len(data.get("shots") or [])
+
+                lines = [
+                    "## 《" + str(title) + "》样片已生成",
+                    "",
+                    "- 时长：%.1f 秒" % duration,
+                    "- 镜头：%d 个" % count,
+                    "- 视频：[点击播放](" + str(url) + ")",
+                ]
+                if cover:
+                    lines.append("- 封面：" + str(cover))
+                lines.append("")
+                lines.append("> 链接打不开时，检查网关 PUBLIC_BASE_URL 是否为浏览器可访问的地址。")
+                return {"answer": "\n".join(lines), "video_url": str(url)}
+          code_language: python3
+          desc: ''
+          outputs:
+            answer:
+              children: null
+              type: string
+            video_url:
+              children: null
+              type: string
+          selected: false
+          title: 整理结果
+          type: code
+          variables:
+            - value_selector:
+                - http
+                - body
+              variable: body
+            - value_selector:
+                - http
+                - status_code
+              variable: status_code
+        height: 98
+        id: format
+        position:
+          x: 1320
+          y: 260
+        positionAbsolute:
+          x: 1320
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          desc: ''
+          outputs:
+            - value_selector:
+                - format
+                - answer
+              variable: answer
+            - value_selector:
+                - format
+                - video_url
+              variable: video_url
+          selected: false
+          title: 结束
+          type: end
+        height: 90
+        id: end
+        position:
+          x: 1640
+          y: 260
+        positionAbsolute:
+          x: 1640
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+  rag_pipeline_variables: []

@@ -1,0 +1,325 @@
+app:
+  description: 零模型依赖的跑通版：Dify 直接调用本机渲染网关，生成 30~60 秒 Mock 样片。
+  icon: 🎬
+  icon_background: '#E8F6F2'
+  mode: workflow
+  name: 漫剧视频生成（零模型跑通版）
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.3.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+      - data:
+          isInIteration: false
+          sourceType: start
+          targetType: code
+        id: start-source-code-target
+        source: start
+        sourceHandle: source
+        target: build
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: code
+          targetType: http-request
+        id: build-source-http-target
+        source: build
+        sourceHandle: source
+        target: http
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: http-request
+          targetType: code
+        id: http-source-format-target
+        source: http
+        sourceHandle: source
+        target: format
+        targetHandle: target
+        type: custom
+        zIndex: 0
+      - data:
+          isInIteration: false
+          sourceType: code
+          targetType: end
+        id: format-source-end-target
+        source: format
+        sourceHandle: source
+        target: end
+        targetHandle: target
+        type: custom
+        zIndex: 0
+    nodes:
+      - data:
+          desc: ''
+          selected: false
+          title: 开始
+          type: start
+          variables:
+            - label: 故事创意
+              max_length: 300
+              options: []
+              required: true
+              type: text-input
+              variable: idea
+            - label: 画风
+              max_length: 60
+              options: []
+              required: false
+              type: text-input
+              variable: style
+            - label: 目标时长（秒）
+              max_length: 10
+              options: []
+              required: false
+              type: text-input
+              variable: duration
+            - label: 视频服务（mock / mock-async / zhipu / volcengine / kling）
+              max_length: 30
+              options: []
+              required: false
+              type: text-input
+              variable: provider
+            - label: 角色参考图 URL
+              max_length: 500
+              options: []
+              required: false
+              type: text-input
+              variable: reference_image
+        height: 220
+        id: start
+        position:
+          x: 40
+          y: 260
+        positionAbsolute:
+          x: 40
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          code: |
+            import json
+
+
+            def main(idea: str = "", style: str = "", provider: str = "", duration: str = "", reference_image: str = "") -> dict:
+                try:
+                    target = int(float(duration or 45))
+                except (TypeError, ValueError):
+                    target = 45
+                target = max(15, min(180, target))
+
+                payload = {
+                    "idea": (idea or "").strip(),
+                    "style": (style or "国漫厚涂").strip(),
+                    "provider": (provider or "mock").strip().lower(),
+                    "target_seconds": target,
+                    "quality": "preview",
+                    "aspect_ratio": "9:16",
+                    "tts": True,
+                    "intro": True,
+                    "reference_image": (reference_image or "").strip() or None,
+                }
+                return {"payload_json": json.dumps(payload, ensure_ascii=False)}
+          code_language: python3
+          desc: ''
+          outputs:
+            payload_json:
+              children: null
+              type: string
+          selected: false
+          title: 组装请求
+          type: code
+          variables:
+            - value_selector:
+                - start
+                - idea
+              variable: idea
+            - value_selector:
+                - start
+                - style
+              variable: style
+            - value_selector:
+                - start
+                - provider
+              variable: provider
+            - value_selector:
+                - start
+                - duration
+              variable: duration
+            - value_selector:
+                - start
+                - reference_image
+              variable: reference_image
+        height: 98
+        id: build
+        position:
+          x: 360
+          y: 260
+        positionAbsolute:
+          x: 360
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          authorization:
+            config: null
+            type: no-auth
+          body:
+            data:
+              - id: payload
+                key: payload_json
+                type: text
+                value: '{{#build.payload_json#}}'
+            type: x-www-form-urlencoded
+          desc: ''
+          headers: ''
+          method: post
+          params: ''
+          selected: false
+          title: 调用渲染网关
+          type: http-request
+          url: http://host.docker.internal:8000/api/v1/episodes/render-form
+          variables: []
+        height: 98
+        id: http
+        position:
+          x: 680
+          y: 260
+        positionAbsolute:
+          x: 680
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          code: |
+            import json
+
+
+            def main(body: str = "", status_code: int = 0) -> dict:
+                try:
+                    data = json.loads(body) if isinstance(body, str) else (body or {})
+                except Exception:
+                    return {
+                        "answer": "渲染网关返回了非 JSON 内容：\n" + str(body)[:500],
+                        "video_url": "",
+                    }
+
+                if not isinstance(data, dict) or data.get("status") != "succeeded":
+                    reason = ""
+                    if isinstance(data, dict):
+                        reason = data.get("error") or data.get("message") or str(data)[:500]
+                    else:
+                        reason = str(data)[:500]
+                    return {"answer": "渲染失败：" + str(reason), "video_url": ""}
+
+                url = data.get("preview_url") or data.get("video_url") or ""
+                cover = data.get("cover_preview_url") or data.get("cover_url") or ""
+                request_data = data.get("request") or {}
+                title = request_data.get("title") or "漫剧样片"
+                duration = float(data.get("duration") or 0)
+                count = len(data.get("shots") or [])
+
+                lines = [
+                    "## 《" + str(title) + "》样片已生成",
+                    "",
+                    "- 时长：%.1f 秒" % duration,
+                    "- 镜头：%d 个" % count,
+                    "- 视频：[点击播放](" + str(url) + ")",
+                ]
+                if cover:
+                    lines.append("- 封面：" + str(cover))
+                lines.append("")
+                lines.append("> 链接打不开时，检查网关 PUBLIC_BASE_URL 是否为浏览器可访问的地址。")
+                return {"answer": "\n".join(lines), "video_url": str(url)}
+          code_language: python3
+          desc: ''
+          outputs:
+            answer:
+              children: null
+              type: string
+            video_url:
+              children: null
+              type: string
+          selected: false
+          title: 整理结果
+          type: code
+          variables:
+            - value_selector:
+                - http
+                - body
+              variable: body
+            - value_selector:
+                - http
+                - status_code
+              variable: status_code
+        height: 98
+        id: format
+        position:
+          x: 1000
+          y: 260
+        positionAbsolute:
+          x: 1000
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+      - data:
+          desc: ''
+          outputs:
+            - value_selector:
+                - format
+                - answer
+              variable: answer
+            - value_selector:
+                - format
+                - video_url
+              variable: video_url
+          selected: false
+          title: 结束
+          type: end
+        height: 90
+        id: end
+        position:
+          x: 1320
+          y: 260
+        positionAbsolute:
+          x: 1320
+          y: 260
+        selected: false
+        sourcePosition: right
+        targetPosition: left
+        type: custom
+        width: 244
+  rag_pipeline_variables: []

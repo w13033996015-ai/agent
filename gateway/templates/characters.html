@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎭</text></svg>" />
+  <title>角色库 · 漫剧工坊</title>
+  <style>
+    :root {
+      --bg: #0b0d12; --panel: #141821; --panel-2: #1a1f2b; --text: #eef1f7;
+      --muted: #8d97a9; --line: #262c3a; --accent: #ffbe5c; --accent-2: #58d6c0; --danger: #ff7b7b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; color: var(--text); font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+      background:
+        radial-gradient(900px 500px at 10% -10%, rgba(255,190,92,.10), transparent 60%),
+        radial-gradient(800px 450px at 100% 0%, rgba(88,214,192,.08), transparent 55%),
+        var(--bg);
+      min-height: 100vh;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 36px 22px 70px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: linear-gradient(135deg, var(--accent), #ff8f5c); color: #191207; box-shadow: 0 8px 30px rgba(255,190,92,.25); }
+    h1 { margin: 0; font-size: 22px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .links { display: flex; gap: 16px; font-size: 13px; }
+    .layout { display: grid; grid-template-columns: 420px 1fr; gap: 24px; margin-top: 30px; align-items: start; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .panel { background: linear-gradient(180deg, rgba(26,31,43,.95), rgba(20,24,33,.95)); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+    .panel h2 { margin: 0 0 4px; font-size: 16px; }
+    .hint { color: var(--muted); font-size: 12.5px; line-height: 1.7; margin: 0 0 14px; }
+    label { display: block; color: var(--muted); font-size: 12.5px; margin: 12px 0 6px; }
+    input, textarea, select {
+      width: 100%; background: #0f131b; border: 1px solid var(--line); color: var(--text);
+      border-radius: 10px; padding: 10px 12px; font-size: 13.5px; font-family: inherit; outline: none;
+    }
+    textarea { min-height: 68px; resize: vertical; line-height: 1.6; }
+    input:focus, textarea:focus, select:focus { border-color: rgba(255,190,92,.55); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .actions { display: flex; gap: 10px; margin-top: 18px; }
+    button { border: 0; border-radius: 10px; padding: 11px 16px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .primary { background: linear-gradient(135deg, var(--accent), #ff9d5c); color: #1d1406; flex: 1; }
+    .ghost { background: #0f131b; border: 1px solid var(--line); color: var(--muted); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+    .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .card h3 { margin: 0; font-size: 15px; }
+    .tag { font-size: 11px; color: var(--accent-2); background: rgba(88,214,192,.12); padding: 3px 8px; border-radius: 999px; }
+    .token { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 9px; white-space: pre-wrap; }
+    .ref { width: 100%; height: 130px; object-fit: cover; border-radius: 10px; margin-top: 10px; background: #080a0e; }
+    .ref-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+    .ref-grid .ref { height: 88px; margin-top: 0; }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .thumbs:empty { display: none; }
+    .thumb { position: relative; width: 76px; height: 76px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #080a0e; }
+    .thumb.primary { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb button { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; font-size: 13px; line-height: 20px; }
+    .thumb button.star { left: 2px; right: auto; color: #ffd27a; }
+    .thumb .badge { position: absolute; left: 2px; bottom: 2px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.72); color: var(--accent); font-size: 10px; }
+    .upload-hint { color: #6f7888; font-size: 11.5px; line-height: 1.6; margin-top: 6px; }
+    .card-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .card-actions button { padding: 7px 10px; font-size: 12px; font-weight: 500; }
+    .delete { background: rgba(255,123,123,.12); color: var(--danger); }
+    .empty { border: 1px dashed var(--line); border-radius: 16px; padding: 40px 24px; color: var(--muted); text-align: center; line-height: 1.8; font-size: 13px; }
+    .status { font-size: 12.5px; color: var(--muted); margin-top: 12px; min-height: 20px; }
+    footer { margin-top: 36px; color: #5f6879; font-size: 12px; line-height: 1.9; }
+    code { background: #0f131b; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">🎭</div>
+        <div>
+          <h1>角色库</h1>
+          <div class="sub">固定外观、参考图、音色与负面词，跨镜头复用</div>
+        </div>
+      </div>
+      <div class="links">
+        <a href="/">← 返回漫剧工坊</a>
+        <a href="/docs" target="_blank">API 文档</a>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="panel">
+        <h2 id="form-title">新增角色</h2>
+        <p class="hint">名字/别名只用于匹配角色；真正影响画面的是「一致性短语」和参考图。第 1 张参考图作为主图。</p>
+        <form id="form">
+          <label for="name">角色名 *</label>
+          <input id="name" required placeholder="林深" />
+          <label for="aliases">别名（逗号分隔）</label>
+          <input id="aliases" placeholder="小深, 阿深" />
+          <label for="consistency_token">一致性短语（建议 30~80 字，会拼到每个镜头开头）</label>
+          <textarea id="consistency_token" placeholder="28岁男性，黑色短发，右眉尾浅疤，深灰长风衣白衬衫"></textarea>
+          <label for="appearance">详细外观（完整设定；一致性短语为空时兜底）</label>
+          <textarea id="appearance" placeholder="脸型、发型、服装、鞋、配饰、标志特征；不要和一致性短语冲突"></textarea>
+          <label for="reference_files">参考图上传（可多选，建议正/侧/背三视图）</label>
+          <input type="file" id="reference_files" accept="image/png,image/jpeg" multiple />
+          <div class="thumbs" id="thumbs"></div>
+          <div class="upload-hint">单张 ≤5MB，最多 6 张，第 1 张为主图（智谱用它做首帧）。本地上传对智谱有效；即梦/可灵需要公网 URL。</div>
+          <label for="reference_image">参考图 URL（可选，公网）</label>
+          <input id="reference_image" placeholder="https://.../linshen.png" />
+          <div class="row">
+            <div>
+              <label for="voice">配音音色</label>
+              <select id="voice">
+                <option value="">跟随全片默认</option>
+                <option value="zh-CN-XiaoxiaoNeural">晓晓 · 温柔女声</option>
+                <option value="zh-CN-YunxiNeural">云希 · 年轻男声</option>
+                <option value="zh-CN-YunjianNeural">云健 · 低沉男声</option>
+                <option value="zh-CN-XiaoyiNeural">晓伊 · 活泼女声</option>
+              </select>
+            </div>
+            <div>
+              <label for="negative_prompt">负面词</label>
+              <input id="negative_prompt" placeholder="长发、卷发、红唇" />
+            </div>
+          </div>
+          <label for="description">备注</label>
+          <textarea id="description" placeholder="性格、身份、与其他角色的关系"></textarea>
+          <div class="actions">
+            <button class="primary" type="submit">保存角色</button>
+            <button class="ghost" type="button" id="clear-form">清空</button>
+          </div>
+          <div class="status" id="status"></div>
+        </form>
+      </section>
+
+      <section>
+        <div class="cards" id="cards"></div>
+      </section>
+    </div>
+
+    <footer>
+      角色卡保存在 <code>assets/characters.json</code>。Dify 里 LLM 生成的角色会自动进入本次任务；在这里建同名角色可以额外绑定参考图和音色。
+    </footer>
+  </div>
+
+  <script>
+    const API = '/api/v1/characters';
+    const form = document.getElementById('form');
+    const status = document.getElementById('status');
+    const cardsEl = document.getElementById('cards');
+    const title = document.getElementById('form-title');
+    let editing = null;
+    let referenceImages = [];
+    const MAX_IMAGES = 6;
+    const fileInput = document.getElementById('reference_files');
+    const thumbsEl = document.getElementById('thumbs');
+
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    function renderThumbs() {
+      thumbsEl.innerHTML = referenceImages.map((src, index) => `
+        <div class="thumb${index === 0 ? ' primary' : ''}">
+          <img src="${esc(src)}" alt="参考图" loading="lazy" decoding="async" onerror="this.remove()" />
+          ${index === 0 ? '<span class="badge">主图</span>' : `<button type="button" class="star" data-primary-image="${index}" title="设为主图">☆</button>`}
+          <button type="button" data-remove-image="${index}" title="移除">×</button>
+        </div>
+      `).join('');
+      thumbsEl.querySelectorAll('[data-remove-image]').forEach((button) => {
+        button.addEventListener('click', () => {
+          referenceImages.splice(Number(button.dataset.removeImage), 1);
+          renderThumbs();
+        });
+      });
+      thumbsEl.querySelectorAll('[data-primary-image]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const index = Number(button.dataset.primaryImage);
+          const [picked] = referenceImages.splice(index, 1);
+          referenceImages.unshift(picked);
+          renderThumbs();
+        });
+      });
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('读取图片失败'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function load() {
+      try {
+        const res = await fetch(API);
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        render(data.characters || []);
+      } catch (error) {
+        cardsEl.innerHTML = `<div class="empty">读取失败：${esc(error.message)}</div>`;
+      }
+    }
+
+    function render(cards) {
+      if (!cards.length) {
+        cardsEl.innerHTML = '<div class="empty">还没有角色卡。先在左侧建一个，或者在 Dify 里跑一条分镜，然后把角色名补进来。</div>';
+        return;
+      }
+      cardsEl.innerHTML = cards.map((card) => {
+        const images = card.reference_images?.length
+          ? card.reference_images
+          : (card.reference_image ? [card.reference_image] : []);
+        return `
+        <article class="card">
+          <div class="card-head">
+            <h3>${esc(card.name)}</h3>
+            <span class="tag">${esc(card.voice || '默认音色')}</span>
+          </div>
+          ${images.length ? `<div class="ref-grid">${images.slice(0, 6).map((src) => `<img class="ref" src="${esc(src)}" alt="${esc(card.name)}" loading="lazy" decoding="async" onerror="this.remove()" />`).join('')}</div>` : ''}
+          <div class="token">${esc(card.consistency_token || card.appearance || '未填写外观')}</div>
+          <div class="card-actions">
+            <button class="ghost" data-edit="${esc(card.name)}">编辑</button>
+            <button class="delete" data-delete="${esc(card.name)}">删除</button>
+          </div>
+        </article>
+      `;
+      }).join('');
+      cardsEl.querySelectorAll('[data-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const card = cards.find((item) => item.name === btn.dataset.edit);
+          if (card) fill(card);
+        });
+      });
+      cardsEl.querySelectorAll('[data-delete]').forEach((btn) => {
+        btn.addEventListener('click', () => remove(btn.dataset.delete));
+      });
+    }
+
+    function fill(card) {
+      editing = card.name;
+      title.textContent = `编辑：${card.name}`;
+      for (const key of ['name', 'aliases', 'consistency_token', 'appearance', 'voice', 'negative_prompt', 'description']) {
+        const el = document.getElementById(key);
+        if (!el) continue;
+        el.value = key === 'aliases' ? (card.aliases || []).join(', ') : (card[key] || '');
+      }
+      document.getElementById('reference_image').value = '';
+      referenceImages = card.reference_images?.length
+        ? [...card.reference_images]
+        : (card.reference_image ? [card.reference_image] : []);
+      renderThumbs();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function reset() {
+      editing = null;
+      referenceImages = [];
+      renderThumbs();
+      form.reset();
+      if (fileInput) fileInput.value = '';
+      title.textContent = '新增角色';
+      status.textContent = '';
+    }
+
+    async function remove(name) {
+      if (!confirm(`删除角色「${name}」？`)) return;
+      const res = await fetch(`${API}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        status.textContent = await res.text();
+        return;
+      }
+      if (editing === name) reset();
+      await load();
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      status.textContent = '保存中…';
+      const remoteImage = document.getElementById('reference_image').value.trim();
+      const images = [...referenceImages];
+      if (remoteImage && !images.includes(remoteImage)) images.unshift(remoteImage);
+      if (images.length > MAX_IMAGES) images.length = MAX_IMAGES;
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        aliases: document.getElementById('aliases').value.split(',').map((x) => x.trim()).filter(Boolean),
+        consistency_token: document.getElementById('consistency_token').value.trim(),
+        appearance: document.getElementById('appearance').value.trim(),
+        reference_image: images[0] || null,
+        reference_images: images,
+        voice: document.getElementById('voice').value || null,
+        negative_prompt: document.getElementById('negative_prompt').value.trim(),
+        description: document.getElementById('description').value.trim(),
+      };
+      try {
+        const res = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error(await res.text());
+        status.textContent = `已保存：${payload.name}`;
+        reset();
+        await load();
+      } catch (error) {
+        status.textContent = `保存失败：${error.message}`;
+      }
+    });
+
+    fileInput.addEventListener('change', async () => {
+      const files = [...fileInput.files];
+      if (!files.length) return;
+      status.textContent = '上传中…';
+      try {
+        for (const file of files) {
+          if (referenceImages.length >= MAX_IMAGES) {
+            alert(`最多 ${MAX_IMAGES} 张参考图，已跳过剩余文件`);
+            break;
+          }
+          if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type)) {
+            alert(`跳过不支持的格式：${file.name}（只支持 PNG/JPG）`);
+            continue;
+          }
+          if (file.size > 5 * 1024 * 1024) {
+            alert(`跳过超过 5MB 的图片：${file.name}`);
+            continue;
+          }
+          const dataUrl = await readFileAsDataURL(file);
+          const res = await fetch('/api/v1/uploads/image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: file.name, data: dataUrl }),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          const data = await res.json();
+          referenceImages.push(data.url);
+        }
+        status.textContent = `已上传 ${referenceImages.length} 张参考图`;
+      } catch (error) {
+        status.textContent = `上传失败：${error.message}`;
+      }
+      fileInput.value = '';
+      renderThumbs();
+    });
+
+    document.getElementById('clear-form').addEventListener('click', reset);
+    load();
+  </script>
+</body>
+</html>

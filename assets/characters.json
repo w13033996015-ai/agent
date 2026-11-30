@@ -1,0 +1,17 @@
+{
+  "characters": [
+    {
+      "name": "钟离",
+      "aliases": [
+        "岩王帝君"
+      ],
+      "consistency_token": "男性，长黑发，发尾渐变为金棕色，有金色眼瞳，左耳戴单边金色耳坠，身穿深棕色与金色交织的西装，气质沉稳。",
+      "appearance": "脸型：俊朗，略显慵懒。\n发型：黑色长发，束在脑后，发尾有金棕色挑染。\n服装：深褐色中式西装，领口有金色纹路，肩膀有金色肩甲。\n配饰：左耳垂有金色耳坠，手戴黑色手套。\n标志特征：眼瞳为金色，气质成熟稳重。",
+      "reference_image": null,
+      "reference_images": [],
+      "voice": "zh-CN-YunjianNeural",
+      "negative_prompt": "",
+      "description": "性格：沉稳、博学、有威严。\n身份：璃月的神明，现已退休。\n与其他角色关系：与胡桃是老板与客卿关系。"
+    }
+  ]
+}
