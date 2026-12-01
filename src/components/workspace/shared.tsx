@@ -47,7 +47,11 @@ export function SectionTitle({
           <p className="mt-1 text-xs leading-5 text-ink-mute">{description}</p>
         ) : null}
       </div>
-      {action ? <div className="flex items-center gap-2">{action}</div> : null}
+      {action ? (
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {action}
+        </div>
+      ) : null}
     </div>
   );
 }

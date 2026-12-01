@@ -84,7 +84,7 @@ export function EntriesTab({
       />
 
       <div className="mb-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
           {categories.map((item) => {
             const count =
               item === "全部"
@@ -96,7 +96,7 @@ export function EntriesTab({
                 key={item}
                 onClick={() => setCategory(item)}
                 className={cn(
-                  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11px] transition",
+                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11px] transition sm:h-7",
                   category === item
                     ? "bg-ink text-paper"
                     : "border border-line bg-card/60 text-ink-soft hover:border-[#cbbda6]"
@@ -121,7 +121,7 @@ export function EntriesTab({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索世界观…"
-            className="field h-8 !pl-8 !text-xs"
+            className="field h-9 !pl-8 !text-xs sm:h-8"
           />
         </div>
       </div>

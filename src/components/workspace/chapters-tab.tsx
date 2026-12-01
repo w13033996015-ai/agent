@@ -75,7 +75,7 @@ export function ChaptersTab({ data }: { data: WorkspaceData }) {
                 key={item.id}
                 onClick={() => setFilter(item.id)}
                 className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11px] transition",
+                  "inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11px] transition sm:h-7",
                   filter === item.id
                     ? "bg-ink text-paper"
                     : "border border-line bg-card/60 text-ink-soft hover:border-[#cbbda6]"

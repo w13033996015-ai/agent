@@ -96,7 +96,7 @@ export function CharactersTab({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索角色…"
-            className="field h-8 !pl-8 !text-xs"
+            className="field h-9 !pl-8 !text-xs sm:h-8"
           />
         </div>
       </div>
