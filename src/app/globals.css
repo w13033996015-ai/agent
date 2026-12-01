@@ -223,6 +223,15 @@
   }
 }
 
+@media (max-width: 640px) {
+  .field {
+    font-size: 1rem !important;
+  }
+  .editor-scroll {
+    scrollbar-gutter: auto;
+  }
+}
+
 @keyframes fade-up {
   from {
     opacity: 0;

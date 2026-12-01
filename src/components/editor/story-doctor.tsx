@@ -382,7 +382,7 @@ export function StoryDoctorModal({
       {tab === "review" ? (
         <div>
           <div className="rounded-xl border border-line bg-card/50 p-3.5">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-ink">
                   让审稿编辑对照事实库、人物状态、时间线和全书大纲
@@ -397,6 +397,7 @@ export function StoryDoctorModal({
                 onClick={runReview}
                 loading={reviewLoading}
                 disabled={!hasKey}
+                className="max-sm:w-full"
               >
                 {!reviewLoading && <ShieldCheck className="h-3.5 w-3.5" />}
                 运行审稿
@@ -567,7 +568,7 @@ export function StoryDoctorModal({
       ) : tab === "memory" ? (
         <div>
           <div className="rounded-xl border border-line bg-card/50 p-3.5">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-ink">
                   从本章提取结构化记忆，确认后记入事实库
@@ -582,6 +583,7 @@ export function StoryDoctorModal({
                 onClick={extractCanon}
                 loading={extractLoading}
                 disabled={!hasKey}
+                className="max-sm:w-full"
               >
                 {!extractLoading && <Sparkles className="h-3.5 w-3.5" />}
                 从本章提取
@@ -806,7 +808,7 @@ export function StoryDoctorModal({
       {tab === "impact" ? (
         <div>
           <div className="rounded-xl border border-line bg-card/50 p-3.5">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-ink">
                   检查这次改动会影响哪些后续章节
@@ -821,6 +823,7 @@ export function StoryDoctorModal({
                 onClick={runImpact}
                 loading={impactLoading}
                 disabled={!hasKey}
+                className="max-sm:w-full"
               >
                 {!impactLoading && <GitBranch className="h-3.5 w-3.5" />}
                 分析影响

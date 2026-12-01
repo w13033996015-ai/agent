@@ -26,10 +26,10 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes = {
-  sm: "h-8 px-3 text-xs gap-1.5 rounded-lg",
+  sm: "h-8 px-3 text-xs gap-1.5 rounded-lg max-sm:h-9",
   md: "h-9.5 px-4 text-sm gap-2 rounded-[10px]",
   lg: "h-11 px-5 text-sm gap-2 rounded-xl",
-  icon: "h-8 w-8 rounded-lg",
+  icon: "h-8 w-8 rounded-lg max-sm:h-9 max-sm:w-9",
 } as const;
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -180,11 +180,11 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-[#faf6ec] shadow-[0_40px_90px_-40px_rgba(28,23,18,0.6)] animate-fade-up sm:rounded-2xl",
+          "relative z-10 flex max-h-[96dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-[#faf6ec] shadow-[0_40px_90px_-40px_rgba(28,23,18,0.6)] animate-fade-up sm:max-h-[92dvh] sm:rounded-2xl",
           widths[size]
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-soft px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-soft px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
             {title ? (
               <h2 className="serif text-lg font-semibold tracking-wide text-ink">
@@ -200,16 +200,16 @@ export function Modal({
           <button
             onClick={onClose}
             aria-label="关闭"
-            className="mt-0.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-mute transition hover:bg-ink/5 hover:text-ink"
+            className="mt-0.5 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-mute transition hover:bg-ink/5 hover:text-ink sm:h-7 sm:w-7 sm:rounded-md"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {children}
         </div>
         {footer ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-[#f7f1e5]/60 px-5 py-3.5 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-[#f7f1e5]/60 px-4 py-3.5 sm:px-6 max-sm:flex-col-reverse max-sm:items-stretch max-sm:justify-stretch">
             {footer}
           </div>
         ) : null}

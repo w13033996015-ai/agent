@@ -234,12 +234,21 @@ export function Workspace({
 
       <div className="sticky top-16 z-30 border-y border-line/70 bg-paper/88 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 px-4 sm:px-6 lg:px-10">
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          <div className="relative min-w-0 flex-1">
+            <div className="no-scrollbar flex items-center gap-1 overflow-x-auto overscroll-x-contain scroll-smooth pr-8 sm:pr-0">
             {visibleTabs.map((item) => (
               <button
                 key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`relative inline-flex h-12 shrink-0 cursor-pointer items-center gap-1.5 px-3.5 text-xs font-medium transition ${
+                onClick={(event) => {
+                  setTab(item.id);
+                  event.currentTarget.scrollIntoView({
+                    behavior: "smooth",
+                    block: "nearest",
+                    inline: "center",
+                  });
+                }}
+                aria-current={tab === item.id ? "page" : undefined}
+                className={`relative inline-flex h-11 shrink-0 cursor-pointer snap-start items-center gap-1.5 px-3 text-xs font-medium transition sm:h-12 sm:px-3.5 ${
                   tab === item.id
                     ? "text-cinnabar-dark"
                     : "text-ink-soft hover:text-ink"
@@ -248,7 +257,7 @@ export function Workspace({
                 {item.label}
                 {counts[item.id] !== null ? (
                   <span
-                    className={`rounded px-1 py-0.5 text-[9px] ${
+                    className={`hidden rounded px-1 py-0.5 text-[9px] sm:inline ${
                       tab === item.id
                         ? "bg-cinnabar-wash text-cinnabar-dark"
                         : "bg-ink/5 text-ink-mute"
@@ -262,6 +271,8 @@ export function Workspace({
                 ) : null}
               </button>
             ))}
+            </div>
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-paper via-paper/80 to-transparent sm:hidden" />
           </div>
           <div className="flex shrink-0 items-center gap-2 border-l border-line/60 pl-2">
             <div className="flex items-center gap-0.5 rounded-lg bg-paper-deep/60 p-0.5">
@@ -277,7 +288,7 @@ export function Workspace({
                       ? "只显示日常写作功能"
                       : "显示自动写作与评测"
                   }
-                  className={`h-6 cursor-pointer rounded-md px-2 text-[9px] transition ${
+                  className={`h-7 cursor-pointer rounded-md px-2.5 text-[10px] transition sm:h-6 sm:px-2 sm:text-[9px] ${
                     uiMode === item.id
                       ? "bg-card text-ink shadow-sm"
                       : "text-ink-mute hover:text-ink"

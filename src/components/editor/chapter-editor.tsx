@@ -23,6 +23,7 @@ import {
   Download,
   History,
   MessageSquarePlus,
+  MoreHorizontal,
   PanelLeft,
   Plus,
   ScrollText,
@@ -74,6 +75,20 @@ export function ChapterEditor({
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionCount, setRevisionCount] = useState(0);
   const [doctorOpen, setDoctorOpen] = useState(false);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawer(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drawer]);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
@@ -435,12 +450,12 @@ export function ChapterEditor({
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] flex-col overflow-hidden">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-paper/92 px-2.5 backdrop-blur sm:px-4">
+      <header className="relative z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-paper/92 px-2.5 backdrop-blur sm:gap-2 sm:px-4">
         <Link
           href={`/project/${project.id}?tab=chapters`}
           onClick={saveBeforeNavigate}
           aria-label="返回作品"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink sm:h-8 sm:w-8"
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
@@ -469,10 +484,10 @@ export function ChapterEditor({
               ? "剧情摘要可能已过时，建议重新生成"
               : "剧情摘要（供后续章节使用）"
           }
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+          className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink sm:inline-flex"
         >
           <ScrollText className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">摘要</span>
+          <span>摘要</span>
           {recap ? (
             <span
               className={`h-1 w-1 rounded-full ${
@@ -487,18 +502,18 @@ export function ChapterEditor({
             setVersionsOpen(true);
           }}
           title="历史版本"
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+          className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink sm:inline-flex"
         >
           <History className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">历史</span>
+          <span>历史</span>
         </button>
         <button
           onClick={() => setRevisionOpen(true)}
           title="修订批注"
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+          className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink sm:inline-flex"
         >
           <MessageSquarePlus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">修订</span>
+          <span>修订</span>
           {revisionCount > 0 ? (
             <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-cinnabar-wash px-1 text-[9px] font-medium text-cinnabar-dark">
               {revisionCount}
@@ -508,30 +523,106 @@ export function ChapterEditor({
         <button
           onClick={() => setDoctorOpen(true)}
           title="连续性审稿与记入事实库"
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+          className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink sm:inline-flex"
         >
           <ShieldCheck className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">审稿</span>
+          <span>审稿</span>
         </button>
         <Link
           href={`/project/${project.id}?tab=director&chapter=${chapter.id}`}
           onClick={saveBeforeNavigate}
           title="让自动写作策划、起草并审稿本章"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink"
+          className="hidden h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] text-ink-soft transition hover:bg-card hover:text-ink sm:inline-flex"
         >
           <Clapperboard className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">自动写作</span>
+          <span>自动写作</span>
         </Link>
+
+        <details className="relative sm:hidden">
+          <summary
+            aria-label="更多操作"
+            className="inline-flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink [&::-webkit-details-marker]:hidden"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </summary>
+          <div className="absolute top-12 right-0 z-[60] w-48 rounded-xl border border-line bg-card p-1 shadow-[0_24px_60px_-24px_rgba(36,31,25,0.55)]">
+            <button
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                setSummaryOpen(true);
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[11px] text-ink-soft transition hover:bg-paper-deep hover:text-ink"
+            >
+              <ScrollText className="h-4 w-4" />
+              剧情摘要
+              {recap ? (
+                <span
+                  className={`ml-auto h-1.5 w-1.5 rounded-full ${
+                    recapStale ? "bg-gold" : "bg-jade"
+                  }`}
+                />
+              ) : null}
+            </button>
+            <button
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                if (dirtyRef.current) void persist(latestRef.current);
+                setVersionsOpen(true);
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[11px] text-ink-soft transition hover:bg-paper-deep hover:text-ink"
+            >
+              <History className="h-4 w-4" />
+              历史版本
+            </button>
+            <button
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                setRevisionOpen(true);
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[11px] text-ink-soft transition hover:bg-paper-deep hover:text-ink"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              修订批注
+              {revisionCount > 0 ? (
+                <span className="ml-auto rounded bg-cinnabar-wash px-1.5 py-0.5 text-[9px] text-cinnabar-dark">
+                  {revisionCount}
+                </span>
+              ) : null}
+            </button>
+            <button
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                setDoctorOpen(true);
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[11px] text-ink-soft transition hover:bg-paper-deep hover:text-ink"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              审稿与事实库
+            </button>
+            <Link
+              href={`/project/${project.id}?tab=director&chapter=${chapter.id}`}
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                saveBeforeNavigate();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[11px] text-ink-soft transition hover:bg-paper-deep hover:text-ink"
+            >
+              <Clapperboard className="h-4 w-4" />
+              自动写作
+            </Link>
+          </div>
+        </details>
+
         <button
           onClick={() => setDrawer("chapters")}
           title="章节目录"
-          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink lg:hidden"
+          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-ink-soft transition hover:bg-card hover:text-ink sm:h-9 sm:w-9 lg:hidden"
         >
           <PanelLeft className="h-4 w-4" />
         </button>
         <button
           onClick={() => setDrawer("ai")}
-          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-cinnabar-wash px-2.5 text-[10px] font-medium text-cinnabar-dark transition hover:bg-[#f0ddd5] xl:hidden"
+          className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-lg bg-cinnabar-wash px-2.5 text-[10px] font-medium text-cinnabar-dark transition hover:bg-[#f0ddd5] sm:h-9 xl:hidden"
         >
           <Sparkles className="h-3 w-3" />
           AI
@@ -543,7 +634,7 @@ export function ChapterEditor({
           className={cn(
             "flex-col border-line bg-[#faf6ec]",
             drawer === "chapters"
-              ? "fixed top-16 bottom-0 left-0 z-50 flex w-72 border-r shadow-[20px_0_60px_-30px_rgba(36,31,25,0.6)]"
+              ? "fixed top-16 bottom-0 left-0 z-50 flex w-[min(86vw,320px)] border-r shadow-[20px_0_60px_-30px_rgba(36,31,25,0.6)]"
               : "hidden lg:flex lg:w-60 lg:shrink-0 lg:border-r",
             "lg:static lg:top-auto lg:bottom-auto lg:z-auto lg:w-60 lg:shrink-0 lg:border-r lg:shadow-none"
           )}
@@ -563,7 +654,7 @@ export function ChapterEditor({
               <button
                 onClick={() => setDrawer(null)}
                 aria-label="关闭目录"
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-ink-mute hover:bg-paper-deep hover:text-ink lg:hidden"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-mute hover:bg-paper-deep hover:text-ink lg:hidden"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -632,7 +723,7 @@ export function ChapterEditor({
           ref={mainRef}
           className="editor-scroll min-w-0 flex-1 overflow-y-auto bg-[#fbf7ed]"
         >
-          <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+          <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
             <div className="mb-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-mute">
               <span>{volumeName}</span>
               <span className="text-line">/</span>
@@ -660,16 +751,16 @@ export function ChapterEditor({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="未命名章节"
-                className="serif w-full bg-transparent text-[1.7rem] leading-snug font-semibold tracking-wide text-ink outline-none placeholder:text-ink-mute/40 sm:text-3xl"
+                className="serif w-full bg-transparent text-[1.6rem] leading-snug font-semibold tracking-wide text-ink outline-none placeholder:text-ink-mute/40 sm:text-3xl"
               />
 
-              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft pb-4 text-[10px] text-ink-mute">
+              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft pb-4 text-[11px] text-ink-mute sm:text-[10px]">
                 <select
                   value={status}
                   onChange={(e) =>
                     setStatus(e.target.value as ChapterStatus)
                   }
-                  className="h-7 cursor-pointer rounded-md border border-line bg-card px-2 text-[10px] text-ink-soft outline-none focus:border-cinnabar/40"
+                  className="h-8 cursor-pointer rounded-md border border-line bg-card px-2 text-[11px] text-ink-soft outline-none focus:border-cinnabar/40 sm:h-7 sm:text-[10px]"
                 >
                   <option value="outline">大纲</option>
                   <option value="drafting">草稿</option>
@@ -714,10 +805,10 @@ export function ChapterEditor({
               onChange={(e) => setContent(e.target.value)}
               placeholder="从这里开始写下第一句……&#10;&#10;不知道怎么写？可以先写下人物此刻最想做的一件事。"
               spellCheck={false}
-              className="editor-textarea mt-8 min-h-[48vh] overflow-hidden pb-20"
+              className="editor-textarea mt-6 min-h-[48vh] overflow-hidden pb-24 sm:mt-8 sm:pb-20"
             />
 
-            <div className="mt-6 flex items-center justify-between border-t border-line-soft pt-4 text-[9px] text-ink-mute">
+            <div className="mt-6 flex items-center justify-between border-t border-line-soft pt-4 text-[10px] text-ink-mute sm:text-[9px]">
               <span className="serif tracking-wide">
                 慢慢写，故事会自己找到路。
               </span>
@@ -732,7 +823,7 @@ export function ChapterEditor({
           className={cn(
             "flex-col border-line bg-[#fbf8f0]",
             drawer === "ai"
-              ? "fixed top-16 right-0 bottom-0 z-50 flex w-[min(92vw,380px)] border-l shadow-[-20px_0_60px_-30px_rgba(36,31,25,0.6)]"
+              ? "fixed top-16 right-0 bottom-0 z-50 flex w-[min(94vw,400px)] border-l shadow-[-20px_0_60px_-30px_rgba(36,31,25,0.6)]"
               : "hidden xl:flex xl:w-[360px] xl:shrink-0 xl:border-l",
             "xl:static xl:top-auto xl:right-auto xl:bottom-auto xl:z-auto xl:w-[360px] xl:shrink-0 xl:border-l xl:shadow-none"
           )}
