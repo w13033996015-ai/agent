@@ -200,13 +200,25 @@ export function ChapterEditor({
     };
   }, [chapter.id]);
 
-  // 编辑器高度随内容增长
+  // 编辑器高度随内容增长。不要每次都先设为 auto，否则正文区高度会瞬间塌陷，
+  // 外层滚动容器会被浏览器拉回顶部。
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const next = el.scrollHeight;
+    if (next > el.clientHeight + 1) {
+      el.style.height = `${next}px`;
+    }
+  }, [content, title]);
+
+  // 切换章节时重置一次高度，避免沿用上一章的高度。
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [content, title]);
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [chapter.id]);
 
   // 宽度变化（例如主滚动条出现 / 字体加载）后重新计算文本框高度，
   // 避免文本框内部出现第二条滚动条
@@ -215,7 +227,6 @@ export function ChapterEditor({
     if (!el) return;
 
     const recalc = () => {
-      el.style.height = "auto";
       el.style.height = `${el.scrollHeight}px`;
     };
 
